@@ -16,6 +16,8 @@ let onSelectCallback = null;
 let onClearCallback = null;
 let previouslyFocused = null;
 let fetchToken = 0;
+let openedAt = 0;
+let backdropPointerDown = false;
 
 function parseDmsResult(resultText) {
     if (!resultText) return [];
@@ -234,10 +236,14 @@ function ensureOverlay() {
     const closeBtn = overlay.querySelector('.channels-close-btn');
 
     closeBtn.addEventListener('click', closeModal);
+    overlay.addEventListener('pointerdown', (e) => {
+        backdropPointerDown = (e.target === overlay);
+    });
     overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) {
+        if (e.target === overlay && backdropPointerDown && (Date.now() - openedAt) > 150) {
             closeModal();
         }
+        backdropPointerDown = false;
     });
 
     filterInput.addEventListener('input', () => {
@@ -255,10 +261,20 @@ function openModal({ currentPeer = '', onSelect = null, onClear = null } = {}) {
     currentPeerName = (currentPeer || '').replace(/^@/, '');
     onSelectCallback = onSelect;
     onClearCallback = onClear;
+    allDms = [];
+    filteredItems = [];
+    selectedIndex = 0;
+    backdropPointerDown = false;
+    openedAt = Date.now();
 
     filterInput.value = '';
     overlay.hidden = false;
-    document.addEventListener('keydown', handleKeyDown);
+    // Defer keydown binding so the Enter key that submitted /dms finishes bubbling first
+    setTimeout(() => {
+        if (isOpen()) {
+            document.addEventListener('keydown', handleKeyDown);
+        }
+    }, 0);
     filterInput.focus();
 
     return loadDms();
