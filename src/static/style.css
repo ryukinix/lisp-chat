@@ -163,46 +163,21 @@ body {
 }
 
 .user-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
     padding: 5px 0;
     border-bottom: 1px solid #333;
     cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
 }
 
-.user-item-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.user-item:hover .user-item-name {
-    text-decoration: underline;
-}
-
-.user-dm-copy-btn {
-    background: transparent;
-    border: none;
+.user-item-link {
+    display: block;
     color: inherit;
-    opacity: 0.6;
-    cursor: pointer;
-    padding: 0 2px;
-    font-size: 0.85em;
-    line-height: 1;
-    flex-shrink: 0;
     text-decoration: none;
 }
 
-.user-dm-copy-btn:hover,
-.user-dm-copy-btn:focus-visible {
-    opacity: 1;
-}
-
-.user-dm-copy-btn.copied {
-    opacity: 1;
-    color: #50fa7b;
+.user-item:hover .user-item-link {
+    text-decoration: underline;
 }
 
 #message-input {

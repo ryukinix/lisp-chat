@@ -4,6 +4,9 @@ import notifications from './notifications.js';
 let userClickCallback = null;
 let clickListenerAttached = false;
 
+const LONG_PRESS_MS = 500;
+const MOVE_CANCEL_PX = 10;
+
 function buildDmLink(username) {
     const cleanPath = window.location.pathname.replace(/\/index\.html$/, '/') || '/';
     const url = new URL(window.location.origin + cleanPath);
@@ -41,30 +44,75 @@ function initUserListClick(callback) {
     const userList = document.getElementById("user-list");
     if (!userList || clickListenerAttached) return;
     clickListenerAttached = true;
-    userList.addEventListener("click", async (e) => {
-        const copyBtn = e.target && e.target.closest ? e.target.closest(".user-dm-copy-btn") : null;
-        if (copyBtn) {
-            e.stopPropagation();
-            const item = copyBtn.closest(".user-item");
-            const username = item && item.dataset.username;
-            if (!username) return;
+
+    let pressTimer = null;
+    let longPressTriggered = false;
+    let startX = 0;
+    let startY = 0;
+
+    function cancelLongPress() {
+        if (pressTimer !== null) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+    }
+
+    userList.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        const item = e.target && e.target.closest ? e.target.closest(".user-item") : null;
+        if (!item || !item.dataset.username) return;
+        cancelLongPress();
+        longPressTriggered = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const username = item.dataset.username;
+
+        pressTimer = setTimeout(async () => {
+            pressTimer = null;
+            longPressTriggered = true;
             const dmLink = buildDmLink(username);
             const copied = await copyText(dmLink);
+            if (navigator.vibrate) {
+                try { navigator.vibrate(30); } catch (err) { /* ignore */ }
+            }
             if (copied) {
-                copyBtn.textContent = "✓";
-                copyBtn.classList.add("copied");
                 notifications.showNotification(`Copied DM link for @${username}: ${dmLink}`);
-                setTimeout(() => {
-                    copyBtn.textContent = "🔗";
-                    copyBtn.classList.remove("copied");
-                }, 1500);
             } else {
                 notifications.showNotification(`DM link for @${username}: ${dmLink}`);
             }
-            return;
+        }, LONG_PRESS_MS);
+    });
+
+    userList.addEventListener("pointermove", (e) => {
+        if (pressTimer === null) return;
+        if (Math.abs(e.clientX - startX) > MOVE_CANCEL_PX || Math.abs(e.clientY - startY) > MOVE_CANCEL_PX) {
+            cancelLongPress();
         }
+    });
+
+    userList.addEventListener("pointerup", cancelLongPress);
+    userList.addEventListener("pointercancel", cancelLongPress);
+    userList.addEventListener("pointerleave", cancelLongPress);
+
+    userList.addEventListener("contextmenu", (e) => {
+        if (longPressTriggered) {
+            e.preventDefault();
+        }
+    });
+
+    userList.addEventListener("click", (e) => {
         const item = e.target && e.target.closest ? e.target.closest(".user-item") : null;
         if (!item || !item.dataset.username) return;
+        if (longPressTriggered) {
+            e.preventDefault();
+            longPressTriggered = false;
+            return;
+        }
+        // Allow Ctrl/Cmd/Shift+click to open the DM link in a new tab natively
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            return;
+        }
+        e.preventDefault();
         if (typeof userClickCallback === "function") {
             userClickCallback(item.dataset.username);
         }
@@ -110,19 +158,13 @@ function updateUserList(usersString) {
             li.style.filter = "";
         }
 
-        const nameSpan = document.createElement("span");
-        nameSpan.className = "user-item-name";
-        nameSpan.textContent = displayName;
+        const link = document.createElement("a");
+        link.className = "user-item-link";
+        link.href = `/?dm=${encodeURIComponent(user)}`;
+        link.textContent = displayName;
+        link.title = `Click to open DM with @${user} (hold to copy link)`;
 
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.className = "user-dm-copy-btn";
-        copyBtn.textContent = "🔗";
-        copyBtn.title = `Copy DM link for @${user}`;
-        copyBtn.setAttribute("aria-label", `Copy DM link for @${user}`);
-
-        li.appendChild(nameSpan);
-        li.appendChild(copyBtn);
+        li.appendChild(link);
         userList.appendChild(li);
     });
 }
