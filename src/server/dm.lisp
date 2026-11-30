@@ -82,25 +82,6 @@
           (setf (gethash key *dm-cursors*) msg-id)
           (save-dm-cursors-unlocked))))))
 
-(defun dm-message-expired-p (msg now-universal)
-  "Return T if MSG is older than config:*dm-retention-days*."
-  (let ((days config:*dm-retention-days*))
-    (and (numberp days)
-         (plusp days)
-         (let ((msg-time (dm-message-time msg)))
-           (and msg-time
-                (> (- now-universal (message-universal-time
-                                     (make-message :time msg-time)))
-                   (* days 86400)))))))
-
-(defun prune-dm-messages-list (msgs &optional (now-universal (get-universal-time)))
-  "Drop expired messages and cap newest-first MSGS list to config:*dm-max-messages-per-room*."
-  (let ((fresh (remove-if (lambda (m) (dm-message-expired-p m now-universal)) msgs))
-        (cap config:*dm-max-messages-per-room*))
-    (if (and (integerp cap) (plusp cap) (> (length fresh) cap))
-        (subseq fresh 0 cap)
-        fresh)))
-
 (defun save-dm-messages-unlocked ()
   "Atomically persist *dm-messages* to config:*dm-persistence-file* (caller holds *dm-lock*)."
   (let ((alist nil))
@@ -118,31 +99,24 @@
     (setf *dm-next-id* 1)))
 
 (defun load-dm-messages ()
-  "Load *dm-messages* from config:*dm-persistence-file*, pruning expired/excess entries."
+  "Load *dm-messages* from config:*dm-persistence-file*."
   (when (probe-file config:*dm-persistence-file*)
     (with-open-file (in config:*dm-persistence-file* :direction :input)
       (handler-case
           (let ((alist (read in nil nil))
-                (now (get-universal-time))
-                (max-id 0)
-                (pruned-any nil))
+                (max-id 0))
             (when (listp alist)
               (bt:with-lock-held (*dm-lock*)
                 (clrhash *dm-messages*)
                 (dolist (pair alist)
-                  (let* ((room (car pair))
-                         (raw-msgs (cdr pair))
-                         (kept (prune-dm-messages-list raw-msgs now)))
-                    (when (/= (length kept) (length raw-msgs))
-                      (setf pruned-any t))
-                    (dolist (m kept)
+                  (let ((room (car pair))
+                        (msgs (cdr pair)))
+                    (dolist (m msgs)
                       (when (> (dm-message-id m) max-id)
                         (setf max-id (dm-message-id m))))
-                    (when kept
-                      (setf (gethash room *dm-messages*) kept))))
-                (setf *dm-next-id* (max *dm-next-id* (1+ max-id)))
-                (when pruned-any
-                  (save-dm-messages-unlocked)))
+                    (when msgs
+                      (setf (gethash room *dm-messages*) msgs))))
+                (setf *dm-next-id* (max *dm-next-id* (1+ max-id))))
               (debug-format t "[info] dm rooms loaded: ~a~%" (hash-table-count *dm-messages*))))
         (error (e) (debug-format t "Error loading dm messages: ~a~%" e))))))
 
@@ -249,10 +223,9 @@
                                   :to to
                                   :content content
                                   :time (get-time)))
-        (let ((updated (prune-dm-messages-list
-                        (cons dm (gethash room *dm-messages*)))))
-          (setf (gethash room *dm-messages*) updated)
-          (save-dm-messages-unlocked))))
+        (setf (gethash room *dm-messages*)
+              (cons dm (gethash room *dm-messages*)))
+        (save-dm-messages-unlocked)))
     ;; Echo to all active sender sockets and advance sender cursor
     (deliver-dm-to-user-clients dm from)
     (set-dm-cursor from room (dm-message-id dm))

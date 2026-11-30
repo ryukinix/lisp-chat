@@ -19,12 +19,10 @@
   (is string= "alice" (server:dm-room-peer "dm:alice:bob" "bob"))
   (is eq nil (server:dm-room-peer "dm:alice:bob" "charlie")))
 
-(define-test dm-persistence-and-retention-pruning
+(define-test dm-persistence-and-reload
   :parent dm-tests
   (let ((config:*dm-persistence-file* "dm-unit-msgs.test.sexp")
-        (config:*dm-cursors-file* "dm-unit-cursors.test.sexp")
-        (config:*dm-max-messages-per-room* 3)
-        (config:*dm-retention-days* 30))
+        (config:*dm-cursors-file* "dm-unit-cursors.test.sexp"))
     (unwind-protect
          (progn
            (server:reset-dm-store)
@@ -32,18 +30,18 @@
              (delete-file config:*dm-persistence-file*))
            (when (probe-file config:*dm-cursors-file*)
              (delete-file config:*dm-cursors-file*))
-           ;; Send 5 messages while recipient is offline -> retention cap keeps newest 3
+           ;; Send 5 messages while recipient is offline -> all 5 are persisted without cap
            (dotimes (i 5)
              (server:send-dm "alice" "bob" (format nil "msg-~a" i)))
            (let ((msgs (server:get-dm-room-messages "dm:alice:bob")))
-             (is = 3 (length msgs))
+             (is = 5 (length msgs))
              (is string= "msg-4" (server:dm-message-content (first msgs)))
-             (is string= "msg-2" (server:dm-message-content (third msgs))))
+             (is string= "msg-0" (server:dm-message-content (fifth msgs))))
            ;; Reload from disk and confirm messages, cursors, and monotonic ID survive
            (server:reset-dm-store)
            (server:load-dm-store)
            (let ((reloaded (server:get-dm-room-messages "dm:alice:bob")))
-             (is = 3 (length reloaded))
+             (is = 5 (length reloaded))
              (is = 5 (server:get-dm-cursor "alice" "dm:alice:bob"))
              (is = 0 (server:get-dm-cursor "bob" "dm:alice:bob")))
            ;; Next message gets ID > 5
