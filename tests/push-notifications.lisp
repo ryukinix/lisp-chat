@@ -374,3 +374,52 @@
              (is equal '(("alice" . ("sid-1" "sid-2"))) (read in))))
       (when (probe-file path) (delete-file path))
       (when (probe-file tmp-path) (delete-file tmp-path)))))
+
+(define-test push-retry-backoff-unit-and-delivery
+  :parent push-notification-tests
+  ;; Verify exponential backoff calculation and max cap
+  (let ((server:*push-retry-base-delay-seconds* 2)
+        (server:*push-retry-max-delay-seconds* 10))
+    (is = 2 (lisp-chat/server::compute-push-retry-delay 0))
+    (is = 4 (lisp-chat/server::compute-push-retry-delay 1))
+    (is = 8 (lisp-chat/server::compute-push-retry-delay 2))
+    (is = 10 (lisp-chat/server::compute-push-retry-delay 3))
+    (is = 7 (lisp-chat/server::compute-push-retry-delay 0 7))
+    (is = 10 (lisp-chat/server::compute-push-retry-delay 0 99)))
+  ;; Verify transient failures retry with backoff and succeed on 3rd attempt
+  (let ((orig-send (symbol-function 'cl-web-push:send-push-notification))
+        (orig-max server:*push-max-retries*)
+        (orig-base server:*push-retry-base-delay-seconds*)
+        (orig-cap server:*push-retry-max-delay-seconds*)
+        (attempts 0)
+        (attempts-lock (bt:make-lock "retry-test-lock")))
+    (unwind-protect
+         (progn
+           (server:stop-push-workers)
+           (setf server:*push-max-retries* 3
+                 server:*push-retry-base-delay-seconds* 0.02
+                 server:*push-retry-max-delay-seconds* 0.1)
+           (setf (symbol-function 'cl-web-push:send-push-notification)
+                 (lambda (sub payload pub priv subj &key ttl urgency)
+                   (declare (ignore sub payload pub priv subj ttl urgency))
+                   (let ((n (bt:with-lock-held (attempts-lock) (incf attempts))))
+                     (when (< n 3)
+                       (error "Simulated transient network error")))))
+           (server:start-push-workers 2)
+           (lisp-chat/server::enqueue-push-job
+            (lisp-chat/server::make-push-job
+             :session-id "retry-sid"
+             :sub-json "{\"endpoint\":\"https://push.example.com/r1\"}"
+             :payload "{\"title\":\"t\",\"body\":\"b\"}"
+             :vapid-public-key "pub"
+             :vapid-private-key "priv"
+             :vapid-subject "mailto:test@example.com"))
+           (loop repeat 60
+                 while (< (bt:with-lock-held (attempts-lock) attempts) 3)
+                 do (sleep 0.02))
+           (is = 3 (bt:with-lock-held (attempts-lock) attempts)))
+      (setf (symbol-function 'cl-web-push:send-push-notification) orig-send
+            server:*push-max-retries* orig-max
+            server:*push-retry-base-delay-seconds* orig-base
+            server:*push-retry-max-delay-seconds* orig-cap)
+      (server:stop-push-workers))))
