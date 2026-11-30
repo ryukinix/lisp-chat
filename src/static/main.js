@@ -62,7 +62,7 @@ function navigateToDm(peerName) {
 
     messages.clearMessages();
     history.resetReachedEnd();
-    if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
+    if (network.getWs() && network.getWs().readyState === WebSocket.OPEN && auth.getLoggedIn()) {
         network.getWs().send(`/dm ${peer}`);
         network.getWs().send(`/log :depth ${config.LOG_HISTORY_SIZE} :date-format date`);
     } else {
@@ -287,11 +287,27 @@ document.addEventListener('keydown', (e) => {
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', event => {
         if (event.data && event.data.type === 'NAVIGATE_CHANNEL' && event.data.channel) {
-            if (event.data.channel.toLowerCase().startsWith('dm:') && event.data.from) {
-                navigateToDm(event.data.from);
-                return;
+            const chan = event.data.channel;
+            if (chan.toLowerCase().startsWith('dm:')) {
+                let peer = event.data.from || '';
+                if (!peer && event.data.url) {
+                    try {
+                        peer = new URL(event.data.url).searchParams.get('dm') || '';
+                    } catch (e) { /* ignore invalid URL */ }
+                }
+                if (!peer) {
+                    const parts = chan.split(':');
+                    const selfName = (auth.getUsername() || '').toLowerCase();
+                    if (parts.length === 3) {
+                        peer = parts[1].toLowerCase() === selfName ? parts[2] : parts[1];
+                    }
+                }
+                if (peer) {
+                    navigateToDm(peer);
+                    return;
+                }
             }
-            navigateToChannel(event.data.channel);
+            navigateToChannel(chan);
         }
     });
 }

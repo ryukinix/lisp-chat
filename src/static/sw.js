@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lisp-chat-v6';
+const CACHE_NAME = 'lisp-chat-v7';
 const PUSH_META_CACHE = 'lisp-chat-push-meta';
 const PUSH_SESSION_KEY = '/__lisp_chat_push_session__';
 const ASSETS = [
@@ -209,17 +209,29 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const channel = (event.notification.data && event.notification.data.channel) || '#general';
   const from = (event.notification.data && event.notification.data.from) || '';
+  const isDm = channel.toLowerCase().startsWith('dm:');
   const channelName = channel.replace(/^#/, '');
-  const rawUrl = (event.notification.data && event.notification.data.url) || ('/?' + encodeURIComponent(channelName));
+  const rawUrl = (event.notification.data && event.notification.data.url)
+    || (isDm && from ? ('/?dm=' + encodeURIComponent(from)) : ('/?' + encodeURIComponent(channelName)));
   const targetUrl = new URL(rawUrl, self.location.origin).href;
   event.waitUntil(
     closeChannelNotifications(channel).then(() =>
-      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
         for (let i = 0; i < windowClients.length; i++) {
           const client = windowClients[i];
           if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-            client.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, from: from, url: targetUrl });
-            return client.focus();
+            const focused = await client.focus();
+            const targetClient = focused || client;
+            if (targetClient.url !== targetUrl && 'navigate' in targetClient) {
+              try {
+                await targetClient.navigate(targetUrl);
+                return targetClient;
+              } catch (e) {
+                // Fallback to postMessage if navigate is not allowed
+              }
+            }
+            targetClient.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, from: from, url: targetUrl });
+            return targetClient;
           }
         }
         if (clients.openWindow) {
