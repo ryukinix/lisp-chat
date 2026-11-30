@@ -72,12 +72,13 @@
                              (:file "formatter" :depends-on ("package" "models" "strings"))
                              (:file "base" :depends-on ("package" "models" "formatter" "strings"))
                              (:file "storage" :depends-on ("package" "base"))
+                             (:file "notifications" :depends-on ("package" "base" "storage"))
                              (:file "commands" :depends-on ("package" "base"))
-                             (:file "net" :depends-on ("base" "storage"))
+                             (:file "net" :depends-on ("base" "storage" "notifications"))
                              (:file "tcp" :depends-on ("net" "base" "commands"))
                              (:file "api" :depends-on ("base" "commands"))
                              (:file "web" :depends-on ("net" "base" "commands" "api"))
-                             (:file "main" :depends-on ("tcp" "web" "net"))))
+                             (:file "main" :depends-on ("tcp" "web" "net" "notifications"))))
                (:module "static"
                 :pathname "static/")))
 

@@ -60,6 +60,9 @@
            #:push-notification
            #:*push-worker-count*
            #:*push-queue-max-size*
+           #:*push-max-retries*
+           #:*push-retry-base-delay-seconds*
+           #:*push-retry-max-delay-seconds*
            #:start-push-workers
            #:stop-push-workers
            #:register-user-session

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lisp-chat-v4';
+const CACHE_NAME = 'lisp-chat-v5';
 const PUSH_META_CACHE = 'lisp-chat-push-meta';
 const PUSH_SESSION_KEY = '/__lisp_chat_push_session__';
 const ASSETS = [
@@ -67,6 +67,36 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+async function syncAppBadge() {
+  if (!self.navigator || typeof self.navigator.setAppBadge !== 'function') return;
+  try {
+    const notifications = await self.registration.getNotifications();
+    if (notifications.length > 0) {
+      await self.navigator.setAppBadge(notifications.length);
+    } else if (typeof self.navigator.clearAppBadge === 'function') {
+      await self.navigator.clearAppBadge();
+    }
+  } catch (e) {
+    // Ignore Badging API errors on unsupported platforms
+  }
+}
+
+async function closeChannelNotifications(channel) {
+  try {
+    const targetLower = (channel || '').toLowerCase();
+    const notifications = await self.registration.getNotifications();
+    notifications.forEach((n) => {
+      const nChan = (n.data && n.data.channel ? n.data.channel : '').toLowerCase();
+      if (nChan === targetLower) {
+        n.close();
+      }
+    });
+  } catch (e) {
+    // Ignore notification cleanup errors
+  }
+  await syncAppBadge();
+}
+
 self.addEventListener('push', function(event) {
   let title = "New mention in Lisp Chat";
   let body = "";
@@ -86,9 +116,11 @@ self.addEventListener('push', function(event) {
   const channelName = channel.replace(/^#/, '');
   const targetChannelLower = channelName.toLowerCase();
   const targetPath = url || ('/?' + encodeURIComponent(channelName));
+  const now = Date.now();
+  const uniqueTag = 'lisp-chat-' + channel + '-' + now + '-' + Math.random().toString(36).slice(2, 7);
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
       const isViewingChannel = windowClients.some((client) => {
         if (!client.url.startsWith(self.location.origin)) return false;
         const active = client.focused || client.visibilityState === 'visible';
@@ -97,14 +129,16 @@ self.addEventListener('push', function(event) {
       if (isViewingChannel) {
         return;
       }
-      return self.registration.showNotification(title, {
+      await self.registration.showNotification(title, {
         body: body,
         icon: '/logo.png',
         badge: '/logo.png',
-        tag: 'lisp-chat-' + channel,
+        tag: uniqueTag,
+        timestamp: now,
         renotify: true,
-        data: { channel: channel, url: targetPath }
+        data: { channel: channel, url: targetPath, timestamp: now }
       });
+      await syncAppBadge();
     })
   );
 });
@@ -158,18 +192,20 @@ self.addEventListener('notificationclick', (event) => {
   const rawUrl = (event.notification.data && event.notification.data.url) || ('/?' + encodeURIComponent(channelName));
   const targetUrl = new URL(rawUrl, self.location.origin).href;
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      for (let i = 0; i < windowClients.length; i++) {
-        const client = windowClients[i];
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          client.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, url: targetUrl });
-          return client.focus();
+    closeChannelNotifications(channel).then(() =>
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        for (let i = 0; i < windowClients.length; i++) {
+          const client = windowClients[i];
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            client.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, url: targetUrl });
+            return client.focus();
+          }
         }
-      }
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
-      }
-    })
+        if (clients.openWindow) {
+          return clients.openWindow(targetUrl);
+        }
+      })
+    )
   );
 });
 

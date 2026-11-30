@@ -59,9 +59,24 @@ async function clearChannelNotifications(channel) {
     if (!isPushSupported() || !channel) return;
     try {
         const reg = await navigator.serviceWorker.ready;
-        const normalized = channel.startsWith('#') ? channel : '#' + channel;
-        const notifications = await reg.getNotifications({ tag: 'lisp-chat-' + normalized });
-        notifications.forEach((n) => n.close());
+        const normalized = (channel.startsWith('#') ? channel : '#' + channel).toLowerCase();
+        const notifications = await reg.getNotifications();
+        let remaining = 0;
+        notifications.forEach((n) => {
+            const nChan = (n.data && n.data.channel ? n.data.channel : '').toLowerCase();
+            if (nChan === normalized || n.tag === 'lisp-chat-' + normalized) {
+                n.close();
+            } else {
+                remaining++;
+            }
+        });
+        if (typeof navigator.setAppBadge === 'function') {
+            if (remaining > 0) {
+                await navigator.setAppBadge(remaining);
+            } else if (typeof navigator.clearAppBadge === 'function') {
+                await navigator.clearAppBadge();
+            }
+        }
     } catch (e) {
         // Ignore notification cleanup errors
     }
