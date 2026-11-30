@@ -185,9 +185,50 @@
                (false (search "top secret message" log-after)))
              (let ((dms-after (lisp-chat/commands:call-command bob "/dms")))
                (true (search "dms: none" dms-after)))
-             (server:reset-dm-store)
-             (server:load-dm-store)
-             (is eq nil (server:get-dm-room-messages "dm:alice:bob"))))
+            (server:reset-dm-store)
+            (server:load-dm-store)
+            (is eq nil (server:get-dm-room-messages "dm:alice:bob"))))
+      (server:reset-dm-store)
+      (when (probe-file config:*dm-persistence-file*)
+        (delete-file config:*dm-persistence-file*))
+      (when (probe-file config:*dm-cursors-file*)
+        (delete-file config:*dm-cursors-file*)))))
+
+(define-test dm-always-notifies-push-even-when-online
+  :parent dm-tests
+  (let ((config:*dm-persistence-file* "dm-push-online-msgs.test.sexp")
+        (config:*dm-cursors-file* "dm-push-online-cursors.test.sexp")
+        (orig-send (symbol-function 'lisp-chat/server::send-message))
+        (orig-push (symbol-function 'lisp-chat/server::notify-dm-push))
+        (orig-clients server:*clients*)
+        (pushed-dms nil))
+    (unwind-protect
+         (progn
+           (server:reset-dm-store)
+           (let ((bob (lisp-chat/server::make-client
+                       :name "bob" :socket :online :address "127.0.0.1"
+                       :time (lisp-chat/server::get-time)
+                       :active-channel "#general")))
+             (setf server:*clients* (list bob))
+             (setf (symbol-function 'lisp-chat/server::send-message)
+                   (lambda (client text)
+                     (declare (ignore client text))
+                     t))
+             (setf (symbol-function 'lisp-chat/server::notify-dm-push)
+                   (lambda (dm)
+                     (push dm pushed-dms)))
+             ;; Online recipient still receives Web Push notification
+             (server:send-dm "alice" "bob" "ping while online")
+             (is = 1 (length pushed-dms))
+             ;; Second DM also triggers Web Push notification
+             (server:send-dm "alice" "bob" "second ping")
+             (is = 2 (length pushed-dms))
+             ;; Self-DM does not trigger Web Push notification
+             (server:send-dm "alice" "alice" "note to self")
+             (is = 2 (length pushed-dms))))
+      (setf (symbol-function 'lisp-chat/server::send-message) orig-send)
+      (setf (symbol-function 'lisp-chat/server::notify-dm-push) orig-push)
+      (setf server:*clients* orig-clients)
       (server:reset-dm-store)
       (when (probe-file config:*dm-persistence-file*)
         (delete-file config:*dm-persistence-file*))

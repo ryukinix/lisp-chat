@@ -257,9 +257,12 @@
     (set-dm-cursor from room (dm-message-id dm))
     ;; Deliver to recipient sockets; only advance cursor if at least one socket succeeded
     (let ((recipient-delivered (deliver-dm-to-user-clients dm to)))
-      (if recipient-delivered
-          (set-dm-cursor to room (dm-message-id dm))
-          (notify-dm-push dm)))
+      (when recipient-delivered
+        (set-dm-cursor to room (dm-message-id dm))))
+    ;; Always send Web Push for non-self DMs; the Service Worker suppresses it only when
+    ;; the recipient is actively focused on this exact DM conversation.
+    (unless (string-equal from to)
+      (notify-dm-push dm))
     dm))
 
 (defun replay-pending-dms (client)

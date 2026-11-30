@@ -163,15 +163,25 @@
        (push-job-vapid-subject job)
        :ttl *push-ttl-seconds*
        :urgency *push-urgency*)
-    (dex:http-request-gone ()
+    (dex:http-request-gone (e)
+      (debug-format t "[warn] push 410 Gone for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-not-found ()
+    (dex:http-request-not-found (e)
+      (debug-format t "[warn] push 404 Not Found for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-bad-request ()
+    (dex:http-request-bad-request (e)
+      (debug-format t "[warn] push 400 Bad Request for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-unauthorized ()
+    (dex:http-request-unauthorized (e)
+      (debug-format t "[warn] push 401 Unauthorized for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-forbidden ()
+    (dex:http-request-forbidden (e)
+      (debug-format t "[warn] push 403 Forbidden for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
     (error (e)
       (handle-transient-push-error job e))))

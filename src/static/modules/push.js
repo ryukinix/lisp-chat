@@ -59,12 +59,21 @@ async function clearChannelNotifications(channel) {
     if (!isPushSupported() || !channel) return;
     try {
         const reg = await navigator.serviceWorker.ready;
-        const normalized = (channel.startsWith('#') ? channel : '#' + channel).toLowerCase();
+        const rawLower = channel.toLowerCase();
+        const isDmTarget = rawLower.startsWith('dm:');
+        const dmPeer = isDmTarget ? rawLower.slice(3).replace(/^@/, '') : '';
+        const normalized = isDmTarget
+            ? rawLower
+            : (rawLower.startsWith('#') ? rawLower : '#' + rawLower);
         const notifications = await reg.getNotifications();
         let remaining = 0;
         notifications.forEach((n) => {
             const nChan = (n.data && n.data.channel ? n.data.channel : '').toLowerCase();
-            if (nChan === normalized || n.tag === 'lisp-chat-' + normalized) {
+            const nFrom = (n.data && n.data.from ? n.data.from : '').toLowerCase();
+            const matches = isDmTarget
+                ? (nChan === normalized || (nChan.startsWith('dm:') && dmPeer && nFrom === dmPeer))
+                : (nChan === normalized || n.tag === 'lisp-chat-' + normalized);
+            if (matches) {
                 n.close();
             } else {
                 remaining++;

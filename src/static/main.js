@@ -30,6 +30,14 @@ function getCurrentChannelName() {
     return channel.replace(/^#/, '');
 }
 
+function getCurrentNotificationTarget() {
+    const dmPeer = getCurrentDmPeer();
+    if (dmPeer) {
+        return `dm:${dmPeer}`;
+    }
+    return getCurrentChannelName();
+}
+
 function updatePageTitle() {
     const dmPeer = getCurrentDmPeer();
     if (dmPeer) {
@@ -251,11 +259,11 @@ autocomplete.initAutocomplete(input);
 network.connect(messages.addMessage);
 
 window.addEventListener('focus', () => {
-    push.clearChannelNotifications(getCurrentChannelName());
+    push.clearChannelNotifications(getCurrentNotificationTarget());
 });
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-        push.clearChannelNotifications(getCurrentChannelName());
+        push.clearChannelNotifications(getCurrentNotificationTarget());
     }
 });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lisp-chat-v5';
+const CACHE_NAME = 'lisp-chat-v6';
 const PUSH_META_CACHE = 'lisp-chat-push-meta';
 const PUSH_SESSION_KEY = '/__lisp_chat_push_session__';
 const ASSETS = [
@@ -137,10 +137,10 @@ self.addEventListener('push', function(event) {
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
       const isViewingChannel = windowClients.some((client) => {
         if (!client.url.startsWith(self.location.origin)) return false;
-        const active = client.focused || client.visibilityState === 'visible';
+        const active = Boolean(client.focused) && client.visibilityState === 'visible';
         if (!active) return false;
         if (isDm) {
-          return from && getDmPeerFromUrl(client.url) === from.toLowerCase();
+          return Boolean(from) && getDmPeerFromUrl(client.url) === from.toLowerCase();
         }
         return !getDmPeerFromUrl(client.url) && getChannelFromUrl(client.url) === targetChannelLower;
       });
@@ -154,6 +154,8 @@ self.addEventListener('push', function(event) {
         tag: uniqueTag,
         timestamp: now,
         renotify: true,
+        silent: false,
+        vibrate: [150, 80, 150],
         data: { channel: channel, from: from, url: targetPath, timestamp: now }
       });
       await syncAppBadge();
