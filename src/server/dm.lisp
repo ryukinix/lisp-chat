@@ -189,12 +189,13 @@
                    *clients*)))
 
 (defun format-dm-for-client (dm client)
-  "Format DM for CLIENT: standard message if viewing that DM room, or dm:<from> tag otherwise."
+  "Format DM for CLIENT: standard message if viewing that DM room, or dm:<peer> tag otherwise."
   (if (string-equal (client-active-channel client) (dm-message-room dm))
       (formatted-message (dm-message->message dm) :client client)
-      (let* ((from-tag (if (string-equal (client-name client) (dm-message-from dm))
-                           (format nil "dm->~a" (dm-message-to dm))
-                           (format nil "dm:~a" (dm-message-from dm))))
+      (let* ((peer (if (string-equal (client-name client) (dm-message-from dm))
+                       (dm-message-to dm)
+                       (dm-message-from dm)))
+             (from-tag (format nil "dm:~a" peer))
              (msg (make-message :from from-tag
                                 :content (dm-message-content dm)
                                 :time (dm-message-time dm)
