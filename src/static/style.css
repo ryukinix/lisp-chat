@@ -170,7 +170,11 @@ body {
     -webkit-touch-callout: none;
 }
 
-.user-item-link {
+.user-item-link,
+#user-list .user-item-link:link,
+#user-list .user-item-link:visited,
+#user-list .user-item-link:hover,
+#user-list .user-item-link:active {
     display: block;
     color: inherit;
     text-decoration: none;
@@ -1110,6 +1114,14 @@ body.light-theme a:hover {
 
 body.light-theme a:active {
     color: #000;
+}
+
+body.light-theme #user-list .user-item-link,
+body.light-theme #user-list .user-item-link:link,
+body.light-theme #user-list .user-item-link:visited,
+body.light-theme #user-list .user-item-link:hover,
+body.light-theme #user-list .user-item-link:active {
+    color: inherit;
 }
 
 /* High-contrast mention/user colors for light theme */

@@ -151,7 +151,8 @@ function updateUserList(usersString) {
         li.className = "user-item";
         li.dataset.username = user;
         li.title = `Open DM with @${user}`;
-        li.style.color = utils.getUserColor(user);
+        const color = utils.getUserColor(user);
+        li.style.color = color;
         if (window.isLightTheme) {
             li.style.filter = "brightness(0.45) saturate(2)";
         } else {
@@ -162,6 +163,7 @@ function updateUserList(usersString) {
         link.className = "user-item-link";
         link.href = `/?dm=${encodeURIComponent(user)}`;
         link.textContent = displayName;
+        link.style.color = color;
         link.title = `Click to open DM with @${user} (hold to copy link)`;
 
         li.appendChild(link);
@@ -177,8 +179,13 @@ export function refreshUserListColors() {
     items.forEach(li => {
         const user = li.dataset.username;
         if (!user) return;
-        li.style.color = utils.getUserColor(user);
+        const color = utils.getUserColor(user);
+        li.style.color = color;
         li.style.filter = window.isLightTheme ? "brightness(0.45) saturate(2)" : "";
+        const link = li.querySelector('.user-item-link');
+        if (link) {
+            link.style.color = color;
+        }
     });
 }
 
