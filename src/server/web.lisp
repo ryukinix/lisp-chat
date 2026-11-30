@@ -61,6 +61,7 @@
 (defun ws-app (env)
   (let* ((ws (make-server env))
          (client nil)
+         (pending-dms-replayed nil)
          (query-string (getf env :query-string))
          (channel (parse-channel query-string))
          (dm-peer (parse-dm-peer query-string))
@@ -102,20 +103,30 @@
                                                        :client client)))
                       (unless (dm-room-p active-channel)
                         (user-joined-message client))
-                      (replay-pending-dms client)
                       (recalculate-client-latency client)
                       (debug-format t "New web-socket user ~a@~a (session ~a)~%"
                                     name (client-address client) client-session-id))))
               (let ((response (lisp-chat/commands:call-command client message)))
                 (if response
-                    (send-message client response)
-                    (when (> (length message) 0)
-                      (let ((active (client-active-channel client)))
-                        (if (dm-room-p active)
-                            (let ((peer (dm-room-peer active (client-name client))))
-                              (when peer
-                                (send-dm (client-name client) peer message)))
-                            (push-message (client-name client) message :channel active)))))))
+                    (progn
+                      (send-message client response)
+                      (when (and (not pending-dms-replayed)
+                                 (startswith message "/log"))
+                        (setf pending-dms-replayed t)
+                        (when (dm-room-p (client-active-channel client))
+                          (mark-dm-room-read (client-name client) (client-active-channel client)))
+                        (replay-pending-dms client)))
+                    (progn
+                      (unless pending-dms-replayed
+                        (setf pending-dms-replayed t)
+                        (replay-pending-dms client))
+                      (when (> (length message) 0)
+                        (let ((active (client-active-channel client)))
+                          (if (dm-room-p active)
+                              (let ((peer (dm-room-peer active (client-name client))))
+                                (when peer
+                                  (send-dm (client-name client) peer message)))
+                              (push-message (client-name client) message :channel active))))))))
           (recalculate-client-latency client)))
     (on :open ws
         (lambda ()

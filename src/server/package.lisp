@@ -93,6 +93,7 @@
            #:get-dm-room-messages
            #:get-dm-room-messages-as-messages
            #:send-dm
+           #:mark-dm-room-read
            #:replay-pending-dms
            #:list-user-dm-rooms
            #:clear-dm-room

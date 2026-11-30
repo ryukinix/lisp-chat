@@ -266,6 +266,17 @@
       (notify-dm-push dm))
     dm))
 
+(defun mark-dm-room-read (username room)
+  "Advance USERNAME's delivery cursor for ROOM to the latest stored message ID, if any."
+  (let ((latest-id nil))
+    (bt:with-lock-held (*dm-lock*)
+      (let ((msgs (gethash room *dm-messages*)))
+        (when msgs
+          (setf latest-id (dm-message-id (first msgs))))))
+    (when latest-id
+      (set-dm-cursor username room latest-id))
+    latest-id))
+
 (defun replay-pending-dms (client)
   "Replay all undelivered DM messages for CLIENT in chronological order.
    Advances the delivery cursor per message only after SEND-MESSAGE succeeds;
