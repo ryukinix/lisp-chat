@@ -71,6 +71,8 @@
 (defun message-should-not-be-saved-p (message-raw)
   "Messages that should be saved in the disk"
   (or (gethash (message-channel message-raw) *private-channels*)
+      (and (stringp (message-channel message-raw))
+           (startswith (string-downcase (message-channel message-raw)) "dm:"))
       (equal (message-from message-raw ) "@server")))
 
 (defun message-broadcast ()

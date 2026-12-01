@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lisp-chat-v5';
+const CACHE_NAME = 'lisp-chat-v7';
 const PUSH_META_CACHE = 'lisp-chat-push-meta';
 const PUSH_SESSION_KEY = '/__lisp_chat_push_session__';
 const ASSETS = [
@@ -43,6 +43,16 @@ self.addEventListener('fetch', (event) => {
       }))
   );
 });
+
+function getDmPeerFromUrl(urlString) {
+  try {
+    const parsed = new URL(urlString);
+    const dm = parsed.searchParams.get('dm');
+    return dm ? dm.replace(/^@/, '').toLowerCase() : '';
+  } catch (e) {
+    return '';
+  }
+}
 
 function getChannelFromUrl(urlString) {
   try {
@@ -101,6 +111,7 @@ self.addEventListener('push', function(event) {
   let title = "New mention in Lisp Chat";
   let body = "";
   let channel = "#general";
+  let from = "";
   let url = null;
   if (event.data) {
     try {
@@ -108,23 +119,30 @@ self.addEventListener('push', function(event) {
       if (data.title) title = data.title;
       if (data.body) body = data.body;
       if (data.channel) channel = data.channel;
+      if (data.from) from = data.from;
       if (data.url) url = data.url;
     } catch (e) {
       body = event.data.text();
     }
   }
+  const isDm = channel.toLowerCase().startsWith('dm:');
   const channelName = channel.replace(/^#/, '');
   const targetChannelLower = channelName.toLowerCase();
-  const targetPath = url || ('/?' + encodeURIComponent(channelName));
+  const targetPath = url || (isDm && from ? ('/?dm=' + encodeURIComponent(from)) : ('/?' + encodeURIComponent(channelName)));
   const now = Date.now();
-  const uniqueTag = 'lisp-chat-' + channel + '-' + now + '-' + Math.random().toString(36).slice(2, 7);
+  const baseTag = isDm && from ? ('lisp-chat-dm:' + from.toLowerCase()) : ('lisp-chat-' + channel);
+  const uniqueTag = baseTag + '-' + now + '-' + Math.random().toString(36).slice(2, 7);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
       const isViewingChannel = windowClients.some((client) => {
         if (!client.url.startsWith(self.location.origin)) return false;
-        const active = client.focused || client.visibilityState === 'visible';
-        return active && getChannelFromUrl(client.url) === targetChannelLower;
+        const active = Boolean(client.focused) && client.visibilityState === 'visible';
+        if (!active) return false;
+        if (isDm) {
+          return Boolean(from) && getDmPeerFromUrl(client.url) === from.toLowerCase();
+        }
+        return !getDmPeerFromUrl(client.url) && getChannelFromUrl(client.url) === targetChannelLower;
       });
       if (isViewingChannel) {
         return;
@@ -136,7 +154,9 @@ self.addEventListener('push', function(event) {
         tag: uniqueTag,
         timestamp: now,
         renotify: true,
-        data: { channel: channel, url: targetPath, timestamp: now }
+        silent: false,
+        vibrate: [150, 80, 150],
+        data: { channel: channel, from: from, url: targetPath, timestamp: now }
       });
       await syncAppBadge();
     })
@@ -188,17 +208,30 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const channel = (event.notification.data && event.notification.data.channel) || '#general';
+  const from = (event.notification.data && event.notification.data.from) || '';
+  const isDm = channel.toLowerCase().startsWith('dm:');
   const channelName = channel.replace(/^#/, '');
-  const rawUrl = (event.notification.data && event.notification.data.url) || ('/?' + encodeURIComponent(channelName));
+  const rawUrl = (event.notification.data && event.notification.data.url)
+    || (isDm && from ? ('/?dm=' + encodeURIComponent(from)) : ('/?' + encodeURIComponent(channelName)));
   const targetUrl = new URL(rawUrl, self.location.origin).href;
   event.waitUntil(
     closeChannelNotifications(channel).then(() =>
-      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
         for (let i = 0; i < windowClients.length; i++) {
           const client = windowClients[i];
           if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-            client.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, url: targetUrl });
-            return client.focus();
+            const focused = await client.focus();
+            const targetClient = focused || client;
+            if (targetClient.url !== targetUrl && 'navigate' in targetClient) {
+              try {
+                await targetClient.navigate(targetUrl);
+                return targetClient;
+              } catch (e) {
+                // Fallback to postMessage if navigate is not allowed
+              }
+            }
+            targetClient.postMessage({ type: 'NAVIGATE_CHANNEL', channel: channel, from: from, url: targetUrl });
+            return targetClient;
           }
         }
         if (clients.openWindow) {

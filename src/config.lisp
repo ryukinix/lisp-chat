@@ -14,6 +14,8 @@
            :*push-subscriptions-file*
            :*user-sessions-file*
            :*vapid-keys-file*
+           :*dm-persistence-file*
+           :*dm-cursors-file*
            :*websocket-port*))
 
 (in-package :lisp-chat/config)
@@ -28,6 +30,8 @@
 (defparameter *push-subscriptions-file* "push-subscriptions.sexp")
 (defparameter *user-sessions-file* "user-sessions.sexp")
 (defparameter *vapid-keys-file* "vapid.sexp")
+(defparameter *dm-persistence-file* "dm-messages.sexp")
+(defparameter *dm-cursors-file* "dm-cursors.sexp")
 
 (defun get-version ()
   "Get the application version."

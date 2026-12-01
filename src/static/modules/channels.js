@@ -18,6 +18,8 @@ let currentUsernames = false;
 let onSelectCallback = null;
 let previouslyFocused = null;
 let fetchToken = 0;
+let openedAt = 0;
+let backdropPointerDown = false;
 
 function isTruthyKeywordValue(val) {
     if (!val) return false;
@@ -275,10 +277,14 @@ function ensureOverlay() {
     const closeBtn = overlay.querySelector('.channels-close-btn');
 
     closeBtn.addEventListener('click', closeModal);
+    overlay.addEventListener('pointerdown', (e) => {
+        backdropPointerDown = (e.target === overlay);
+    });
     overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) {
+        if (e.target === overlay && backdropPointerDown && (Date.now() - openedAt) > 150) {
             closeModal();
         }
+        backdropPointerDown = false;
     });
 
     filterInput.addEventListener('input', () => {
@@ -302,11 +308,20 @@ function openModal({ all = false, usernames = false, currentChannel = 'general',
     currentUsernames = Boolean(usernames);
     currentChannelName = (currentChannel || 'general').replace(/^#/, '');
     onSelectCallback = onSelect;
+    allChannels = [];
+    filteredItems = [];
+    selectedIndex = 0;
+    backdropPointerDown = false;
+    openedAt = Date.now();
 
     filterInput.value = '';
     showAllCheckbox.checked = currentAll;
     overlay.hidden = false;
-    document.addEventListener('keydown', handleKeyDown);
+    setTimeout(() => {
+        if (isOpen()) {
+            document.addEventListener('keydown', handleKeyDown);
+        }
+    }, 0);
     filterInput.focus();
 
     return loadChannels();

@@ -7,10 +7,16 @@
          (truncated (if (> (length readable) max-body)
                         (concatenate 'string (subseq readable 0 (- max-body 3)) "...")
                         readable))
+         (is-dm (and (stringp channel) (startswith (string-downcase channel) "dm:")))
          (channel-name (string-left-trim "#" (or channel "general")))
-         (url (format nil "/?~a" (quri:url-encode channel-name)))
+         (url (if is-dm
+                  (format nil "/?dm=~a" (quri:url-encode from))
+                  (format nil "/?~a" (quri:url-encode channel-name))))
+         (title (if is-dm
+                    (format nil "DM — @~a" from)
+                    (format nil "~a — @~a" channel from)))
          (ht (make-hash-table :test 'equal)))
-    (setf (gethash "title" ht) (format nil "~a — @~a" channel from)
+    (setf (gethash "title" ht) title
           (gethash "body" ht) truncated
           (gethash "channel" ht) channel
           (gethash "from" ht) from
@@ -157,15 +163,25 @@
        (push-job-vapid-subject job)
        :ttl *push-ttl-seconds*
        :urgency *push-urgency*)
-    (dex:http-request-gone ()
+    (dex:http-request-gone (e)
+      (debug-format t "[warn] push 410 Gone for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-not-found ()
+    (dex:http-request-not-found (e)
+      (debug-format t "[warn] push 404 Not Found for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-bad-request ()
+    (dex:http-request-bad-request (e)
+      (debug-format t "[warn] push 400 Bad Request for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-unauthorized ()
+    (dex:http-request-unauthorized (e)
+      (debug-format t "[warn] push 401 Unauthorized for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
-    (dex:http-request-forbidden ()
+    (dex:http-request-forbidden (e)
+      (debug-format t "[warn] push 403 Forbidden for session ~a, removing subscription: ~a~%"
+                    (push-job-session-id job) e)
       (unsubscribe-push-session (push-job-session-id job) (push-job-sub-json job)))
     (error (e)
       (handle-transient-push-error job e))))
