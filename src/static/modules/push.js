@@ -69,14 +69,19 @@ async function clearChannelNotifications(channel) {
         let remaining = 0;
         notifications.forEach((n) => {
             const nChan = (n.data && n.data.channel ? n.data.channel : '').toLowerCase();
-            const nFrom = (n.data && n.data.from ? n.data.from : '').toLowerCase();
+            const nFrom = (n.data && n.data.from ? n.data.from : '').replace(/^@/, '').toLowerCase();
+            const nTag = (n.tag || '').toLowerCase();
+            const channelBare = normalized.replace(/^#/, '');
             const matches = isDmTarget
-                ? (nChan === normalized || (nChan.startsWith('dm:') && dmPeer && nFrom === dmPeer))
-                : (nChan === normalized || n.tag === 'lisp-chat-' + normalized);
+                ? (nChan === normalized || (nChan.startsWith('dm:') && dmPeer && nFrom === dmPeer) || (dmPeer && nTag === 'lisp-chat-dm:' + dmPeer))
+                : (nChan === normalized || nTag === 'lisp-chat-' + normalized || nTag === 'lisp-chat-' + channelBare || nTag.startsWith('lisp-chat-' + channelBare + ':'));
             if (matches) {
                 n.close();
             } else {
-                remaining++;
+                const count = n.data && typeof n.data.count === 'number' && Number.isFinite(n.data.count) && n.data.count > 0
+                    ? n.data.count
+                    : 1;
+                remaining += count;
             }
         });
         if (typeof navigator.setAppBadge === 'function') {
