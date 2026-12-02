@@ -1,6 +1,7 @@
-const CACHE_NAME = 'lisp-chat-v7';
+const CACHE_NAME = 'lisp-chat-v8';
 const PUSH_META_CACHE = 'lisp-chat-push-meta';
 const PUSH_SESSION_KEY = '/__lisp_chat_push_session__';
+const MAX_ACCUMULATED_MESSAGES = 6;
 const ASSETS = [
   './',
   './index.html',
@@ -77,12 +78,18 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+function getNotificationMessageCount(notification) {
+  const count = notification && notification.data && notification.data.count;
+  return (typeof count === 'number' && Number.isFinite(count) && count > 0) ? count : 1;
+}
+
 async function syncAppBadge() {
   if (!self.navigator || typeof self.navigator.setAppBadge !== 'function') return;
   try {
     const notifications = await self.registration.getNotifications();
-    if (notifications.length > 0) {
-      await self.navigator.setAppBadge(notifications.length);
+    const totalUnread = notifications.reduce((sum, n) => sum + getNotificationMessageCount(n), 0);
+    if (totalUnread > 0) {
+      await self.navigator.setAppBadge(totalUnread);
     } else if (typeof self.navigator.clearAppBadge === 'function') {
       await self.navigator.clearAppBadge();
     }
@@ -91,13 +98,19 @@ async function syncAppBadge() {
   }
 }
 
-async function closeChannelNotifications(channel) {
+async function closeChannelNotifications(channel, from) {
   try {
     const targetLower = (channel || '').toLowerCase();
+    const fromLower = (from || '').replace(/^@/, '').toLowerCase();
+    const isDmTarget = targetLower.startsWith('dm:');
     const notifications = await self.registration.getNotifications();
     notifications.forEach((n) => {
       const nChan = (n.data && n.data.channel ? n.data.channel : '').toLowerCase();
-      if (nChan === targetLower) {
+      const nFrom = (n.data && n.data.from ? n.data.from : '').replace(/^@/, '').toLowerCase();
+      const matches = isDmTarget
+        ? (nChan === targetLower || (nChan.startsWith('dm:') && fromLower && nFrom === fromLower))
+        : (nChan === targetLower);
+      if (matches) {
         n.close();
       }
     });
@@ -128,10 +141,14 @@ self.addEventListener('push', function(event) {
   const isDm = channel.toLowerCase().startsWith('dm:');
   const channelName = channel.replace(/^#/, '');
   const targetChannelLower = channelName.toLowerCase();
+  const senderLower = from ? from.replace(/^@/, '').toLowerCase() : '';
   const targetPath = url || (isDm && from ? ('/?dm=' + encodeURIComponent(from)) : ('/?' + encodeURIComponent(channelName)));
   const now = Date.now();
-  const baseTag = isDm && from ? ('lisp-chat-dm:' + from.toLowerCase()) : ('lisp-chat-' + channel);
-  const uniqueTag = baseTag + '-' + now + '-' + Math.random().toString(36).slice(2, 7);
+  const groupTag = isDm && senderLower
+    ? ('lisp-chat-dm:' + senderLower)
+    : (senderLower
+      ? ('lisp-chat-' + targetChannelLower + ':' + senderLower)
+      : ('lisp-chat-' + targetChannelLower));
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
@@ -140,23 +157,61 @@ self.addEventListener('push', function(event) {
         const active = Boolean(client.focused) && client.visibilityState === 'visible';
         if (!active) return false;
         if (isDm) {
-          return Boolean(from) && getDmPeerFromUrl(client.url) === from.toLowerCase();
+          return Boolean(senderLower) && getDmPeerFromUrl(client.url) === senderLower;
         }
         return !getDmPeerFromUrl(client.url) && getChannelFromUrl(client.url) === targetChannelLower;
       });
       if (isViewingChannel) {
         return;
       }
-      await self.registration.showNotification(title, {
-        body: body,
+
+      // Accumulate unread messages into the existing notification for the same sender/context
+      const existingList = await self.registration.getNotifications({ tag: groupTag });
+      let messages = [];
+      let totalCount = 0;
+      if (existingList.length > 0) {
+        const existing = existingList[existingList.length - 1];
+        const prevMessages = existing.data && Array.isArray(existing.data.messages)
+          ? existing.data.messages.slice()
+          : (existing.body ? [existing.body] : []);
+        const prevCount = getNotificationMessageCount(existing);
+        messages = prevMessages;
+        totalCount = Math.max(prevCount, prevMessages.length);
+      }
+
+      const trimmedBody = (body || '').trim();
+      if (trimmedBody) {
+        messages.push(trimmedBody);
+      }
+      totalCount += 1;
+
+      if (messages.length > MAX_ACCUMULATED_MESSAGES) {
+        messages = messages.slice(messages.length - MAX_ACCUMULATED_MESSAGES);
+      }
+
+      const hiddenCount = Math.max(0, totalCount - messages.length);
+      const displayTitle = totalCount > 1 ? (title + ' (' + totalCount + ')') : title;
+      const displayBody = hiddenCount > 0
+        ? ('+' + hiddenCount + ' earlier message' + (hiddenCount === 1 ? '' : 's') + '\n' + messages.join('\n'))
+        : messages.join('\n');
+
+      await self.registration.showNotification(displayTitle, {
+        body: displayBody,
         icon: '/logo.png',
         badge: '/logo.png',
-        tag: uniqueTag,
+        tag: groupTag,
         timestamp: now,
         renotify: true,
         silent: false,
         vibrate: [150, 80, 150],
-        data: { channel: channel, from: from, url: targetPath, timestamp: now }
+        data: {
+          channel: channel,
+          from: from,
+          url: targetPath,
+          timestamp: now,
+          messages: messages,
+          count: totalCount
+        }
       });
       await syncAppBadge();
     })
@@ -215,7 +270,7 @@ self.addEventListener('notificationclick', (event) => {
     || (isDm && from ? ('/?dm=' + encodeURIComponent(from)) : ('/?' + encodeURIComponent(channelName)));
   const targetUrl = new URL(rawUrl, self.location.origin).href;
   event.waitUntil(
-    closeChannelNotifications(channel).then(() =>
+    closeChannelNotifications(channel, from).then(() =>
       clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
         for (let i = 0; i < windowClients.length; i++) {
           const client = windowClients[i];
