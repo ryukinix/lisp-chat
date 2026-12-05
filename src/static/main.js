@@ -63,6 +63,7 @@ function navigateToDm(peerName) {
     messages.clearMessages();
     history.resetReachedEnd();
     if (network.getWs() && network.getWs().readyState === WebSocket.OPEN && auth.getLoggedIn()) {
+        messages.beginRoomSwitch();
         network.getWs().send(`/dm ${peer}`);
         network.getWs().send(`/log :depth ${config.LOG_HISTORY_SIZE} :date-format date`);
     } else {
@@ -89,6 +90,7 @@ function navigateToChannel(channelName) {
     messages.clearMessages();
     history.resetReachedEnd();
     if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
+        messages.beginRoomSwitch();
         network.getWs().send(`/join #${newChannel}`);
         network.getWs().send(`/log :depth ${config.LOG_HISTORY_SIZE} :date-format date`);
     } else {

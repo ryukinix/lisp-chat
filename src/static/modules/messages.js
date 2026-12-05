@@ -14,10 +14,20 @@ const chat = document.getElementById("chat");
 const messageCache = new Set();
 const messageHistory = [];
 
+let awaitingRoomLog = false;
+let pendingRoomNotices = [];
+let pendingRoomLogTimer = null;
+
 function clearMessages() {
     chat.innerHTML = "";
     messageCache.clear();
     messageHistory.length = 0;
+    awaitingRoomLog = false;
+    pendingRoomNotices = [];
+    if (pendingRoomLogTimer) {
+        clearTimeout(pendingRoomLogTimer);
+        pendingRoomLogTimer = null;
+    }
 }
 
 function checkChatIsAtBottom() {
@@ -104,6 +114,9 @@ function createMessageElement(date, timeHM, timeS, from, content) {
     div.dataset.timeHm = timeHM;
     div.dataset.timeS = timeS;
     div.dataset.from = from;
+    if (from === "@server" || from === "@command") {
+        div.dataset.system = "true";
+    }
 
     const timeLink = document.createElement("a");
     timeLink.className = "timestamp";
@@ -323,7 +336,62 @@ function addRawMessage(line, anchor) {
     insertMessageNode(div, anchor);
 }
 
+function flushPendingRoomNotices() {
+    awaitingRoomLog = false;
+    if (pendingRoomLogTimer) {
+        clearTimeout(pendingRoomLogTimer);
+        pendingRoomLogTimer = null;
+    }
+    if (pendingRoomNotices.length === 0) return;
+    const notices = pendingRoomNotices;
+    pendingRoomNotices = [];
+    for (const notice of notices) {
+        addMessage(notice, false, false);
+    }
+}
+
+function beginRoomSwitch() {
+    awaitingRoomLog = true;
+    pendingRoomNotices = [];
+    if (pendingRoomLogTimer) {
+        clearTimeout(pendingRoomLogTimer);
+    }
+    // Safety fallback if the room has no historical messages and /log returns empty
+    pendingRoomLogTimer = setTimeout(() => {
+        flushPendingRoomNotices();
+    }, 350);
+}
+
+function isDeferrableRoomNotice(text) {
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.includes('\n')) return false;
+    // Real-time @server/@command notices have no YYYY-MM-DD date prefix
+    const match = trimmed.match(/^\|(\d{2}:\d{2}):(\d{2})\| \[(@server|@command)\]: (.*)$/);
+    if (!match) return false;
+    const content = match[4];
+    if (content.startsWith("users: ")) return false;
+    return content.startsWith("Entered private conversation with ") ||
+        content.includes("joined to the party") ||
+        content.includes("exited from the party") ||
+        content.startsWith("You are already in ");
+}
+
 function addMessage(text, prepend = false, forceNoScroll = false) {
+    if (!prepend && awaitingRoomLog && isDeferrableRoomNotice(text)) {
+        pendingRoomNotices.push(text);
+        return;
+    }
+
+    const isUsersFrame = /^\|\d{2}:\d{2}:\d{2}\| \[@server\]: users: /.test(text.trim());
+    const shouldFlushAfter = !prepend && awaitingRoomLog && !isUsersFrame;
+    if (shouldFlushAfter) {
+        awaitingRoomLog = false;
+        if (pendingRoomLogTimer) {
+            clearTimeout(pendingRoomLogTimer);
+            pendingRoomLogTimer = null;
+        }
+    }
+
     const isAtBottom = checkChatIsAtBottom();
     const linesArray = text.split(/\r?\n/);
     let anchor = null;
@@ -345,6 +413,10 @@ function addMessage(text, prepend = false, forceNoScroll = false) {
         } else {
             addRawMessage(line, anchor);
         }
+    }
+
+    if (shouldFlushAfter && pendingRoomNotices.length > 0) {
+        flushPendingRoomNotices();
     }
 
     if (prepend && chat.scrollHeight > previousScrollHeight) {
@@ -378,4 +450,4 @@ function refreshMessageContent() {
     }, 10);
 }
 
-export default { chat, clearMessages, checkChatIsAtBottom, addMessage, refreshMessageContent };
+export default { chat, clearMessages, beginRoomSwitch, checkChatIsAtBottom, addMessage, refreshMessageContent };
