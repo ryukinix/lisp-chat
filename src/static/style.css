@@ -365,6 +365,18 @@ a:active {
     color: white;
 }
 
+.mention-link,
+.mention-link:link,
+.mention-link:visited,
+.mention-link:hover,
+.mention-link:active {
+    text-decoration: none;
+}
+
+.mention-link:hover {
+    text-decoration: underline;
+}
+
 #notifications {
     position: absolute;
     top: 10px;
@@ -1125,7 +1137,8 @@ body.light-theme #user-list .user-item-link:active {
 }
 
 /* High-contrast mention/user colors for light theme */
-body.light-theme .message span[style*="color:"] {
+body.light-theme .message span[style*="color:"],
+body.light-theme .message a.mention-link {
     filter: brightness(0.45) saturate(2);
 }
 

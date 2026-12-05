@@ -114,6 +114,18 @@ users.initUserListClick((username) => {
     navigateToDm(username);
 });
 
+messages.chat.addEventListener("click", (e) => {
+    const link = e.target && e.target.closest ? e.target.closest("a.mention-link") : null;
+    if (!link) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const peer = (link.dataset.dmPeer || '').trim();
+    if (!peer) return;
+    e.preventDefault();
+    const me = (auth.getUsername() || '').trim();
+    if (me && peer.toLowerCase() === me.toLowerCase()) return;
+    navigateToDm(peer);
+});
+
 // Initialize settings module (applies theme and image-preview classes)
 settings.init();
 
