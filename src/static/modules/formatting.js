@@ -11,6 +11,7 @@ function formatMessage(text, preserveRaw = false) {
     if (!text) return "";
 
     const urls = [];
+    const mentions = [];
     const forcedImages = new Set();
     const urlPattern = /(\b(https?|ftp|file):\/\/[-A-Z0-9+&@#/%?=~_|!:,.;\*]*[-A-Z0-9+&@#/%=~_|])/ig;
 
@@ -48,7 +49,13 @@ function formatMessage(text, preserveRaw = false) {
     // 3. Mentions
     processed = processed.replace(/(^|\s)@([A-zÀ-ú0-9_\-]+)(?![^<]*>)/g, (match, prefix, user) => {
         const color = utils.getUserColor(user);
-        return `${prefix}<span style="color: ${color}">@${user}</span>`;
+        const id = mentions.length;
+        if (preserveRaw) {
+            mentions.push(`<span style="color: ${color}">@${user}</span>`);
+        } else {
+            mentions.push(`<a class="mention-link" href="?dm=${encodeURIComponent(user)}" data-dm-peer="${user}" style="color: ${color}">@${user}</a>`);
+        }
+        return `${prefix}MENTIONPLACEHOLDER${id}MENTION`;
     });
 
     // 4. Commands
@@ -64,7 +71,12 @@ function formatMessage(text, preserveRaw = false) {
     processed = processed.replace(/_(.*?)_/g, preserveRaw ? '<em>_$1_</em>' : '<em>$1</em>');
     processed = processed.replace(/~~(.*?)~~/g, preserveRaw ? '<del>~~$1~~</del>' : '<del>$1</del>');
 
-    // 6. URLs (with optional inline image preview)
+    // 6. Restore mentions
+    processed = processed.replace(/MENTIONPLACEHOLDER(\d+)MENTION/g, (match, id) => {
+        return mentions[parseInt(id)] || match;
+    });
+
+    // 7. URLs (with optional inline image preview)
     return processed.replace(/URLPLACEHOLDER(\d+)URL/g, (match, id) => {
         const url = urls[parseInt(id)];
         const escapedUrl = utils.escapeHTML(url);

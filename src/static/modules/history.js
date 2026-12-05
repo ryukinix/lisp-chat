@@ -86,7 +86,8 @@ function initHistoryLoading() {
     loadMoreBtn.addEventListener('click', async () => {
         if (isLoadingHistory) return;
         isLoadingHistory = true;
-        const oldestMsg = messages.chat.querySelector('.message');
+        const oldestMsg = messages.chat.querySelector('.message:not([data-system="true"])')
+            || messages.chat.querySelector('.message');
         if (!oldestMsg) {
             isLoadingHistory = false;
             loadMoreBtn.textContent = textButton;
@@ -134,7 +135,8 @@ function initHistoryLoading() {
             if (isLoadingNewer || hasReachedNewest) return;
             isLoadingNewer = true;
             
-            const newestMsg = messages.chat.querySelectorAll('.message');
+            const realMsgs = messages.chat.querySelectorAll('.message:not([data-system="true"])');
+            const newestMsg = realMsgs.length > 0 ? realMsgs : messages.chat.querySelectorAll('.message');
             const lastMsg = newestMsg[newestMsg.length - 1];
             
             if (!lastMsg) {

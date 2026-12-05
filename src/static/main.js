@@ -63,6 +63,7 @@ function navigateToDm(peerName) {
     messages.clearMessages();
     history.resetReachedEnd();
     if (network.getWs() && network.getWs().readyState === WebSocket.OPEN && auth.getLoggedIn()) {
+        messages.beginRoomSwitch();
         network.getWs().send(`/dm ${peer}`);
         network.getWs().send(`/log :depth ${config.LOG_HISTORY_SIZE} :date-format date`);
     } else {
@@ -89,6 +90,7 @@ function navigateToChannel(channelName) {
     messages.clearMessages();
     history.resetReachedEnd();
     if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
+        messages.beginRoomSwitch();
         network.getWs().send(`/join #${newChannel}`);
         network.getWs().send(`/log :depth ${config.LOG_HISTORY_SIZE} :date-format date`);
     } else {
@@ -110,6 +112,18 @@ users.initUserListClick((username) => {
         return;
     }
     navigateToDm(username);
+});
+
+messages.chat.addEventListener("click", (e) => {
+    const link = e.target && e.target.closest ? e.target.closest("a.mention-link") : null;
+    if (!link) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const peer = (link.dataset.dmPeer || '').trim();
+    if (!peer) return;
+    e.preventDefault();
+    const me = (auth.getUsername() || '').trim();
+    if (me && peer.toLowerCase() === me.toLowerCase()) return;
+    navigateToDm(peer);
 });
 
 // Initialize settings module (applies theme and image-preview classes)
