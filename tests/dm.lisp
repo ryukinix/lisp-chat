@@ -232,3 +232,32 @@
         (delete-file config:*dm-persistence-file*))
       (when (probe-file config:*dm-cursors-file*)
         (delete-file config:*dm-cursors-file*)))))
+
+(define-test dm-format-uses-sender-tag
+  :parent dm-tests
+  (let* ((dm (lisp-chat/server::make-dm-message
+              :id 1
+              :room "dm:bar:foo"
+              :from "foo"
+              :to "bar"
+              :content "hello bar"
+              :time (lisp-chat/server::get-time)))
+         (foo-general (lisp-chat/server::make-client
+                       :name "foo" :socket nil :address "127.0.0.1"
+                       :time (lisp-chat/server::get-time)
+                       :active-channel "#general"))
+         (bar-general (lisp-chat/server::make-client
+                       :name "bar" :socket nil :address "127.0.0.1"
+                       :time (lisp-chat/server::get-time)
+                       :active-channel "#general"))
+         (foo-in-dm (lisp-chat/server::make-client
+                     :name "foo" :socket nil :address "127.0.0.1"
+                     :time (lisp-chat/server::get-time)
+                     :active-channel "dm:bar:foo"))
+         (for-foo (lisp-chat/server::format-dm-for-client dm foo-general))
+         (for-bar (lisp-chat/server::format-dm-for-client dm bar-general))
+         (for-foo-in-dm (lisp-chat/server::format-dm-for-client dm foo-in-dm)))
+    (true (search "[dm:foo]: hello bar" for-foo))
+    (false (search "[dm:bar]:" for-foo))
+    (true (search "[dm:foo]: hello bar" for-bar))
+    (true (search "[foo]: hello bar" for-foo-in-dm))))
