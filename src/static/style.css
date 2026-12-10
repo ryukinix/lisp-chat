@@ -842,6 +842,71 @@ body.lightbox-open {
     text-align: right;
 }
 
+.dm-confirm-panel {
+    background: rgba(185, 28, 28, 0.16);
+    border: 1px solid #a94442;
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.85em;
+    line-height: 1.4;
+    color: #f5d0d0;
+}
+
+.dm-confirm-panel[hidden] {
+    display: none;
+}
+
+.dm-confirm-peer {
+    font-weight: bold;
+    color: #fff;
+}
+
+.dm-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.dm-confirm-cancel-btn,
+.dm-confirm-delete-btn {
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.9em;
+}
+
+.dm-confirm-cancel-btn {
+    background: #444;
+    border: 1px solid #666;
+    color: #eee;
+}
+
+.dm-confirm-cancel-btn:hover {
+    background: #555;
+    color: #fff;
+}
+
+.dm-confirm-delete-btn {
+    background: #b91c1c;
+    border: 1px solid #dc2626;
+    color: #fff;
+    font-weight: bold;
+}
+
+.dm-confirm-delete-btn:hover {
+    background: #dc2626;
+}
+
+.dm-confirm-cancel-btn:focus-visible,
+.dm-confirm-delete-btn:focus-visible {
+    outline: 2px solid #9cdcfe;
+    outline-offset: 1px;
+}
+
 body.light-theme .channels-modal {
     background: #f9f9f9;
     border-color: #ccc;
@@ -892,6 +957,37 @@ body.light-theme .channel-item-name {
 body.light-theme .channel-current-badge {
     background: #d8f3dc;
     color: #1b4332;
+}
+
+body.light-theme .dm-confirm-panel {
+    background: #fdf2f2;
+    border-color: #e5a3a3;
+    color: #7f1d1d;
+}
+
+body.light-theme .dm-confirm-peer {
+    color: #450a0a;
+}
+
+body.light-theme .dm-confirm-cancel-btn {
+    background: #e5e5e5;
+    border-color: #ccc;
+    color: #222;
+}
+
+body.light-theme .dm-confirm-cancel-btn:hover {
+    background: #d5d5d5;
+    color: #000;
+}
+
+body.light-theme .dm-confirm-delete-btn {
+    background: #dc2626;
+    border-color: #b91c1c;
+    color: #fff;
+}
+
+body.light-theme .dm-confirm-delete-btn:hover {
+    background: #b91c1c;
 }
 
 /* Settings modal */

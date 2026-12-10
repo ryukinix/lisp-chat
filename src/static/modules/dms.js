@@ -7,11 +7,16 @@ let overlay = null;
 let filterInput = null;
 let listEl = null;
 let statusEl = null;
+let confirmPanel = null;
+let confirmTextEl = null;
+let confirmCancelBtn = null;
+let confirmDeleteBtn = null;
 
 let allDms = [];
 let filteredItems = [];
 let selectedIndex = 0;
 let currentPeerName = '';
+let pendingDeletePeer = null;
 let onSelectCallback = null;
 let onClearCallback = null;
 let previouslyFocused = null;
@@ -47,8 +52,32 @@ function isOpen() {
     return Boolean(overlay && !overlay.hidden);
 }
 
+function hideDeleteConfirm({ restoreFocus = false } = {}) {
+    pendingDeletePeer = null;
+    if (confirmPanel) {
+        confirmPanel.hidden = true;
+    }
+    if (confirmTextEl) {
+        confirmTextEl.innerHTML = '';
+    }
+    if (restoreFocus && filterInput && isOpen()) {
+        filterInput.focus();
+    }
+}
+
+function showDeleteConfirm(peer) {
+    if (!peer || !confirmPanel || !confirmTextEl) return;
+    pendingDeletePeer = peer;
+    confirmTextEl.innerHTML = `Delete all history with <span class="dm-confirm-peer">@${utils.escapeHTML(peer)}</span>? This will permanently delete the conversation for both users and is irreversible.`;
+    confirmPanel.hidden = false;
+    if (confirmCancelBtn && typeof confirmCancelBtn.focus === 'function') {
+        confirmCancelBtn.focus();
+    }
+}
+
 function closeModal() {
     if (!overlay || overlay.hidden) return;
+    hideDeleteConfirm();
     overlay.hidden = true;
     document.removeEventListener('keydown', handleKeyDown);
     if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
@@ -137,11 +166,13 @@ function renderList() {
         });
 
         li.addEventListener('click', (e) => {
-            if (e.target && e.target.classList && e.target.classList.contains('dm-delete-btn')) {
+            const deleteBtn = e.target && typeof e.target.closest === 'function'
+                ? e.target.closest('.dm-delete-btn')
+                : (e.target && e.target.classList && e.target.classList.contains('dm-delete-btn') ? e.target : null);
+            if (deleteBtn) {
                 e.stopPropagation();
-                if (typeof onClearCallback === 'function') {
-                    Promise.resolve(onClearCallback(item.peer)).then(() => loadDms());
-                }
+                e.preventDefault();
+                showDeleteConfirm(item.peer);
                 return;
             }
             selectItem(item);
@@ -181,6 +212,23 @@ async function loadDms() {
 
 function handleKeyDown(e) {
     if (!isOpen()) return;
+    if (pendingDeletePeer) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            hideDeleteConfirm({ restoreFocus: true });
+        } else if (
+            e.key === 'ArrowDown' ||
+            e.key === 'ArrowUp' ||
+            (e.ctrlKey && (e.key.toLowerCase() === 'n' || e.key.toLowerCase() === 'p'))
+        ) {
+            e.preventDefault();
+        } else if (e.key === 'Enter') {
+            if (document.activeElement !== confirmCancelBtn && document.activeElement !== confirmDeleteBtn) {
+                e.preventDefault();
+            }
+        }
+        return;
+    }
     if (e.key === 'Escape') {
         e.preventDefault();
         closeModal();
@@ -224,6 +272,13 @@ function ensureOverlay() {
             <div class="channels-controls">
                 <input type="text" class="channels-filter" placeholder="Filter or type @username..." autocomplete="off">
             </div>
+            <div class="dm-confirm-panel" role="alertdialog" aria-live="assertive" aria-label="Confirm delete conversation" hidden>
+                <div class="dm-confirm-text"></div>
+                <div class="dm-confirm-actions">
+                    <button type="button" class="dm-confirm-cancel-btn">Cancel</button>
+                    <button type="button" class="dm-confirm-delete-btn">Delete</button>
+                </div>
+            </div>
             <div class="channels-status" hidden></div>
             <ul class="channels-list" role="listbox" aria-label="Private conversations"></ul>
             <div class="channels-hint">↑↓ navigate · Enter open DM · ✕ delete history · Esc close</div>
@@ -233,9 +288,27 @@ function ensureOverlay() {
     filterInput = overlay.querySelector('.channels-filter');
     listEl = overlay.querySelector('.channels-list');
     statusEl = overlay.querySelector('.channels-status');
+    confirmPanel = overlay.querySelector('.dm-confirm-panel');
+    confirmTextEl = overlay.querySelector('.dm-confirm-text');
+    confirmCancelBtn = overlay.querySelector('.dm-confirm-cancel-btn');
+    confirmDeleteBtn = overlay.querySelector('.dm-confirm-delete-btn');
     const closeBtn = overlay.querySelector('.channels-close-btn');
 
     closeBtn.addEventListener('click', closeModal);
+    confirmCancelBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        hideDeleteConfirm({ restoreFocus: true });
+    });
+    confirmDeleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const peer = pendingDeletePeer;
+        hideDeleteConfirm({ restoreFocus: true });
+        if (peer && typeof onClearCallback === 'function') {
+            Promise.resolve(onClearCallback(peer)).then(() => loadDms());
+        }
+    });
     overlay.addEventListener('pointerdown', (e) => {
         backdropPointerDown = (e.target === overlay);
     });
@@ -247,6 +320,9 @@ function ensureOverlay() {
     });
 
     filterInput.addEventListener('input', () => {
+        if (pendingDeletePeer) {
+            hideDeleteConfirm();
+        }
         selectedIndex = 0;
         renderList();
     });
@@ -264,6 +340,7 @@ function openModal({ currentPeer = '', onSelect = null, onClear = null } = {}) {
     allDms = [];
     filteredItems = [];
     selectedIndex = 0;
+    hideDeleteConfirm();
     backdropPointerDown = false;
     openedAt = Date.now();
 
