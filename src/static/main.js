@@ -13,6 +13,7 @@ import push from './modules/push.js';
 import lightbox from './modules/lightbox.js';
 import channelsModal from './modules/channels.js';
 import dmsModal from './modules/dms.js';
+import utils from './modules/utils.js';
 
 function getCurrentDmPeer() {
     const params = new URLSearchParams(window.location.search);
@@ -38,7 +39,67 @@ function getCurrentNotificationTarget() {
     return getCurrentChannelName();
 }
 
+function openDmsModal() {
+    dmsModal.openModal({
+        currentPeer: getCurrentDmPeer(),
+        onSelect: navigateToDm,
+        onClear: (peer) => {
+            if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
+                network.getWs().send(`/dm-clear ${peer}`);
+                if (getCurrentDmPeer().toLowerCase() === peer.toLowerCase()) {
+                    messages.clearMessages();
+                }
+            }
+        }
+    });
+}
+
+function ensureRoomIndicator() {
+    let el = document.getElementById("current-room-indicator");
+    if (el) return el;
+    const sidebar = document.getElementById("sidebar");
+    if (!sidebar) return null;
+    el = document.createElement("button");
+    el.id = "current-room-indicator";
+    el.type = "button";
+    el.addEventListener("click", () => {
+        if (!auth.getLoggedIn()) return;
+        if (getCurrentDmPeer()) {
+            openDmsModal();
+        } else {
+            channelsModal.openModal({
+                all: true,
+                currentChannel: getCurrentChannelName(),
+                onSelect: navigateToChannel
+            });
+        }
+    });
+    sidebar.appendChild(el);
+    return el;
+}
+
+function updateRoomIndicator() {
+    const el = ensureRoomIndicator();
+    if (!el) return;
+    const dmPeer = getCurrentDmPeer();
+    if (dmPeer) {
+        el.dataset.roomType = "dm";
+        el.textContent = `@${dmPeer}`;
+        el.title = `Direct message with @${dmPeer}`;
+        el.style.color = utils.getUserColor(dmPeer);
+        el.style.filter = window.isLightTheme ? "brightness(0.45) saturate(2)" : "";
+    } else {
+        const channelName = getCurrentChannelName();
+        el.dataset.roomType = "channel";
+        el.textContent = `#${channelName}`;
+        el.title = `Current channel: #${channelName}`;
+        el.style.color = "";
+        el.style.filter = "";
+    }
+}
+
 function updatePageTitle() {
+    updateRoomIndicator();
     const dmPeer = getCurrentDmPeer();
     if (dmPeer) {
         document.title = `Lisp Chat Web: DM @${dmPeer}`;
@@ -135,6 +196,7 @@ settings.addListener((newSettings) => {
     users.refreshUserListColors();
     auth.updateUsernamePrefix();
     inputModule.updateCaretColor();
+    updateRoomIndicator();
 });
 
 form.addEventListener("submit", (e) => {
@@ -174,18 +236,7 @@ form.addEventListener("submit", (e) => {
             return;
         }
         if (firstWord === "/dms") {
-            dmsModal.openModal({
-                currentPeer: getCurrentDmPeer(),
-                onSelect: navigateToDm,
-                onClear: (peer) => {
-                    if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
-                        network.getWs().send(`/dm-clear ${peer}`);
-                        if (getCurrentDmPeer().toLowerCase() === peer.toLowerCase()) {
-                            messages.clearMessages();
-                        }
-                    }
-                }
-            });
+            openDmsModal();
             input.value = "";
             return;
         }
