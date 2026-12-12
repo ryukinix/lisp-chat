@@ -32,6 +32,16 @@ function getCurrentNotificationTarget() {
     return getCurrentChannelName();
 }
 
+function openChannelsModal(opts = {}) {
+    channelsModal.openModal({
+        all: true,
+        ...opts,
+        currentChannel: getCurrentDmPeer() ? '' : getCurrentChannelName(),
+        onSelect: navigateToChannel,
+        onSwitchToDms: openDmsModal
+    });
+}
+
 function openDmsModal() {
     dmsModal.openModal({
         currentPeer: getCurrentDmPeer(),
@@ -43,7 +53,8 @@ function openDmsModal() {
                     messages.clearMessages();
                 }
             }
-        }
+        },
+        onSwitchToChannels: () => openChannelsModal({ all: true })
     });
 }
 
@@ -60,11 +71,7 @@ function ensureRoomIndicator() {
         if (getCurrentDmPeer()) {
             openDmsModal();
         } else {
-            channelsModal.openModal({
-                all: true,
-                currentChannel: getCurrentChannelName(),
-                onSelect: navigateToChannel
-            });
+            openChannelsModal({ all: true });
         }
     });
     sidebar.appendChild(el);
@@ -238,11 +245,7 @@ form.addEventListener("submit", (e) => {
         const firstWord = trimmed.split(/\s+/)[0];
         if (firstWord === "/channels") {
             const opts = channelsModal.parseChannelsCommand(trimmed);
-            channelsModal.openModal({
-                ...opts,
-                currentChannel: getCurrentDmPeer() ? '' : getCurrentChannelName(),
-                onSelect: navigateToChannel
-            });
+            openChannelsModal(opts);
             input.value = "";
             return;
         }
@@ -357,11 +360,10 @@ document.addEventListener('keydown', (e) => {
         if (channelsModal.isOpen()) {
             channelsModal.closeModal();
         } else {
-            channelsModal.openModal({
-                all: true,
-                currentChannel: getCurrentDmPeer() ? '' : getCurrentChannelName(),
-                onSelect: navigateToChannel
-            });
+            if (dmsModal.isOpen()) {
+                dmsModal.closeModal();
+            }
+            openChannelsModal({ all: true });
         }
     }
 });

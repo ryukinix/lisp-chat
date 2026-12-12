@@ -756,6 +756,32 @@ body.lightbox-open {
     font-size: 1.05em;
 }
 
+.channels-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.channels-switch-btn {
+    background: transparent;
+    border: 1px solid #555;
+    border-radius: 4px;
+    color: #9cdcfe;
+    padding: 2px 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.85em;
+}
+
+.channels-switch-btn:hover {
+    background: #444;
+    color: #fff;
+}
+
+.channels-switch-btn[hidden] {
+    display: none;
+}
+
 .channels-close-btn {
     background: transparent;
     border: 1px solid #555;
@@ -958,6 +984,16 @@ body.light-theme .channels-modal {
     border-color: #ccc;
     color: #222;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+body.light-theme .channels-switch-btn {
+    border-color: #ccc;
+    color: #1a5276;
+}
+
+body.light-theme .channels-switch-btn:hover {
+    background: #e6e6e6;
+    color: #000;
 }
 
 body.light-theme .channels-close-btn {
