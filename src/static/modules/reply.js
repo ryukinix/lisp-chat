@@ -1,3 +1,5 @@
+import room from './room.js';
+
 function updateReplyReferenceStates() {
     const chat = document.getElementById('chat');
     if (!chat) return;
@@ -109,10 +111,7 @@ function setupReplyFocus() {
             } else {
                 let channel = target.dataset.channel;
                 if (!channel) {
-                    channel = window.location.search.substring(1).split('&')[0];
-                    if (!channel || channel.includes('=')) {
-                        channel = "general";
-                    }
+                    channel = room.getCurrentChannelName() || "general";
                 }
                 const refChannel = channel.replace('#', '');
                 const reference = `<#${refChannel}: ${date} ${timeHM}:${timeS} [${from}]>`;

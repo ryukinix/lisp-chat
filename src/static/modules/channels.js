@@ -12,7 +12,7 @@ let statusEl = null;
 let allChannels = [];
 let filteredItems = [];
 let selectedIndex = 0;
-let currentChannelName = 'general';
+let currentChannelName = '';
 let currentAll = false;
 let currentUsernames = false;
 let onSelectCallback = null;
@@ -301,12 +301,12 @@ function ensureOverlay() {
     return overlay;
 }
 
-function openModal({ all = false, usernames = false, currentChannel = 'general', onSelect = null } = {}) {
+function openModal({ all = false, usernames = false, currentChannel = '', onSelect = null } = {}) {
     ensureOverlay();
     previouslyFocused = document.activeElement;
     currentAll = Boolean(all);
     currentUsernames = Boolean(usernames);
-    currentChannelName = (currentChannel || 'general').replace(/^#/, '');
+    currentChannelName = (currentChannel || '').replace(/^#/, '');
     onSelectCallback = onSelect;
     allChannels = [];
     filteredItems = [];

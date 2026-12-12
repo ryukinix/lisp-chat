@@ -176,6 +176,10 @@ body {
     text-decoration: underline;
 }
 
+#current-room-indicator[hidden] {
+    display: none;
+}
+
 #sidebar h3 {
     border-bottom: 1px solid #444;
     padding-bottom: 5px;

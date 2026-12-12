@@ -8,6 +8,7 @@ import network from './network.js';
 import reply from './reply.js';
 import push from './push.js';
 import settings from './settings.js';
+import room from './room.js';
 
 const chat = document.getElementById("chat");
 
@@ -64,14 +65,30 @@ function processServerMessage(content, isRealTime) {
     }
 
     if (isJoin) {
-        const joinMatch = content.match(/The user @(\S+) joined to the party/);
-        if (joinMatch && auth.getPendingLogin()) {
-            auth.setUsername(joinMatch[1].trim());
-            auth.setPendingLogin(false);
-            auth.updateUsernamePrefix();
-            if (settings.get('pushNotifications')) {
-                push.syncPushSubscription();
+        const joinMatch = content.match(/The user @(\S+) joined to the party!(?:\s+(#\S+))?/);
+        if (joinMatch) {
+            if (isRealTime && joinMatch[2]) {
+                room.setActiveChannel(joinMatch[2]);
             }
+            if (auth.getPendingLogin()) {
+                auth.setUsername(joinMatch[1].trim());
+                auth.setPendingLogin(false);
+                auth.updateUsernamePrefix();
+                if (settings.get('pushNotifications')) {
+                    push.syncPushSubscription();
+                }
+            }
+        }
+    }
+
+    if (isRealTime) {
+        const alreadyInMatch = content.match(/^You are already in (#\S+)$/);
+        if (alreadyInMatch) {
+            room.setActiveChannel(alreadyInMatch[1]);
+        }
+        const enteredDmMatch = content.match(/^Entered private conversation with @(\S+)/);
+        if (enteredDmMatch) {
+            room.setActiveDm(enteredDmMatch[1]);
         }
     }
 
@@ -126,11 +143,7 @@ function createMessageElement(date, timeHM, timeS, from, content) {
     timeLink.style.color = "inherit";
     timeLink.title = "Click to reply / Right click to copy link";
     
-    let channel = window.location.search.substring(1).split('&')[0];
-    if (!channel || channel.includes('=')) {
-        channel = "general";
-    }
-
+    const channel = room.getCurrentChannelName() || "general";
     let refChannel = channel.replace('#', '');
     let refFrom = from;
 
