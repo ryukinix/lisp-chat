@@ -13,21 +13,15 @@ import push from './modules/push.js';
 import lightbox from './modules/lightbox.js';
 import channelsModal from './modules/channels.js';
 import dmsModal from './modules/dms.js';
+import utils from './modules/utils.js';
+import room from './modules/room.js';
 
 function getCurrentDmPeer() {
-    const params = new URLSearchParams(window.location.search);
-    const dm = params.get('dm');
-    return dm ? dm.replace(/^@/, '').trim() : '';
+    return room.getCurrentDmPeer();
 }
 
 function getCurrentChannelName() {
-    let channel = window.location.search.substring(1).split('&')[0];
-    if (!channel || channel.includes('=')) {
-        channel = "general";
-    } else {
-        try { channel = decodeURIComponent(channel); } catch (e) { /* keep raw */ }
-    }
-    return channel.replace(/^#/, '');
+    return room.getCurrentChannelName();
 }
 
 function getCurrentNotificationTarget() {
@@ -38,7 +32,85 @@ function getCurrentNotificationTarget() {
     return getCurrentChannelName();
 }
 
+function openChannelsModal(opts = {}) {
+    channelsModal.openModal({
+        all: true,
+        ...opts,
+        currentChannel: getCurrentDmPeer() ? '' : getCurrentChannelName(),
+        onSelect: navigateToChannel,
+        onSwitchToDms: openDmsModal
+    });
+}
+
+function openDmsModal() {
+    dmsModal.openModal({
+        currentPeer: getCurrentDmPeer(),
+        onSelect: navigateToDm,
+        onClear: (peer) => {
+            if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
+                network.getWs().send(`/dm-clear ${peer}`);
+                if (getCurrentDmPeer().toLowerCase() === peer.toLowerCase()) {
+                    messages.clearMessages();
+                }
+            }
+        },
+        onSwitchToChannels: () => openChannelsModal({ all: true })
+    });
+}
+
+function ensureRoomIndicator() {
+    let el = document.getElementById("current-room-indicator");
+    if (el) return el;
+    const sidebar = document.getElementById("sidebar");
+    if (!sidebar) return null;
+    el = document.createElement("button");
+    el.id = "current-room-indicator";
+    el.type = "button";
+    el.addEventListener("click", () => {
+        if (!auth.getLoggedIn()) return;
+        if (getCurrentDmPeer()) {
+            openDmsModal();
+        } else {
+            openChannelsModal({ all: true });
+        }
+    });
+    sidebar.appendChild(el);
+    return el;
+}
+
+function updateRoomIndicator() {
+    const el = ensureRoomIndicator();
+    if (!el) return;
+    const dmPeer = getCurrentDmPeer();
+    if (dmPeer) {
+        el.hidden = false;
+        el.dataset.roomType = "dm";
+        el.textContent = `@${dmPeer}`;
+        el.title = `Direct message with @${dmPeer}`;
+        el.style.color = utils.getUserColor(dmPeer);
+        el.style.filter = window.isLightTheme ? "brightness(0.45) saturate(2)" : "";
+    } else {
+        const channelName = getCurrentChannelName();
+        if (!channelName) {
+            el.hidden = true;
+            el.dataset.roomType = "";
+            el.textContent = "";
+            el.title = "";
+            el.style.color = "";
+            el.style.filter = "";
+            return;
+        }
+        el.hidden = false;
+        el.dataset.roomType = "channel";
+        el.textContent = `#${channelName}`;
+        el.title = `Current channel: #${channelName}`;
+        el.style.color = "";
+        el.style.filter = "";
+    }
+}
+
 function updatePageTitle() {
+    updateRoomIndicator();
     const dmPeer = getCurrentDmPeer();
     if (dmPeer) {
         document.title = `Lisp Chat Web: DM @${dmPeer}`;
@@ -46,8 +118,12 @@ function updatePageTitle() {
         return;
     }
     const channelName = getCurrentChannelName();
-    document.title = `Lisp Chat Web: #${channelName}`;
-    push.clearChannelNotifications(channelName);
+    if (channelName) {
+        document.title = `Lisp Chat Web: #${channelName}`;
+        push.clearChannelNotifications(channelName);
+    } else {
+        document.title = "Lisp Chat Web";
+    }
 }
 
 function navigateToDm(peerName) {
@@ -58,6 +134,7 @@ function navigateToDm(peerName) {
     const url = new URL(window.location.origin + cleanPath);
     url.search = `dm=${encodeURIComponent(peer)}`;
     window.history.pushState({}, '', url);
+    room.setActiveDm(peer);
     updatePageTitle();
 
     messages.clearMessages();
@@ -76,7 +153,8 @@ function navigateToChannel(channelName) {
     const newChannel = (channelName || 'general').replace(/^#/, '').trim();
     if (!newChannel) return;
 
-    if (!getCurrentDmPeer() && newChannel.toLowerCase() === getCurrentChannelName().toLowerCase()) {
+    const currentChannel = getCurrentChannelName();
+    if (!getCurrentDmPeer() && currentChannel && newChannel.toLowerCase() === currentChannel.toLowerCase()) {
         input.focus();
         return;
     }
@@ -85,6 +163,7 @@ function navigateToChannel(channelName) {
     const url = new URL(window.location.origin + cleanPath);
     url.search = encodeURIComponent(newChannel);
     window.history.pushState({}, '', url);
+    room.setActiveChannel(newChannel);
     updatePageTitle();
 
     messages.clearMessages();
@@ -135,6 +214,7 @@ settings.addListener((newSettings) => {
     users.refreshUserListColors();
     auth.updateUsernamePrefix();
     inputModule.updateCaretColor();
+    updateRoomIndicator();
 });
 
 form.addEventListener("submit", (e) => {
@@ -165,27 +245,12 @@ form.addEventListener("submit", (e) => {
         const firstWord = trimmed.split(/\s+/)[0];
         if (firstWord === "/channels") {
             const opts = channelsModal.parseChannelsCommand(trimmed);
-            channelsModal.openModal({
-                ...opts,
-                currentChannel: getCurrentDmPeer() ? '' : getCurrentChannelName(),
-                onSelect: navigateToChannel
-            });
+            openChannelsModal(opts);
             input.value = "";
             return;
         }
         if (firstWord === "/dms") {
-            dmsModal.openModal({
-                currentPeer: getCurrentDmPeer(),
-                onSelect: navigateToDm,
-                onClear: (peer) => {
-                    if (network.getWs() && network.getWs().readyState === WebSocket.OPEN) {
-                        network.getWs().send(`/dm-clear ${peer}`);
-                        if (getCurrentDmPeer().toLowerCase() === peer.toLowerCase()) {
-                            messages.clearMessages();
-                        }
-                    }
-                }
-            });
+            openDmsModal();
             input.value = "";
             return;
         }
@@ -267,17 +332,23 @@ if (window.innerWidth > config.DESKTOP_MIN_WIDTH) {
     input.focus();
 }
 
+room.addListener(() => {
+    updatePageTitle();
+});
+
 updatePageTitle();
 history.initHistoryLoading();
 autocomplete.initAutocomplete(input);
 network.connect(messages.addMessage);
 
 window.addEventListener('focus', () => {
-    push.clearChannelNotifications(getCurrentNotificationTarget());
+    const target = getCurrentNotificationTarget();
+    if (target) push.clearChannelNotifications(target);
 });
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-        push.clearChannelNotifications(getCurrentNotificationTarget());
+        const target = getCurrentNotificationTarget();
+        if (target) push.clearChannelNotifications(target);
     }
 });
 
@@ -289,11 +360,10 @@ document.addEventListener('keydown', (e) => {
         if (channelsModal.isOpen()) {
             channelsModal.closeModal();
         } else {
-            channelsModal.openModal({
-                all: true,
-                currentChannel: getCurrentChannelName(),
-                onSelect: navigateToChannel
-            });
+            if (dmsModal.isOpen()) {
+                dmsModal.closeModal();
+            }
+            openChannelsModal({ all: true });
         }
     }
 });

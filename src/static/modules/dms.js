@@ -7,6 +7,7 @@ let overlay = null;
 let filterInput = null;
 let listEl = null;
 let statusEl = null;
+let switchBtn = null;
 let confirmPanel = null;
 let confirmTextEl = null;
 let confirmCancelBtn = null;
@@ -19,6 +20,7 @@ let currentPeerName = '';
 let pendingDeletePeer = null;
 let onSelectCallback = null;
 let onClearCallback = null;
+let onSwitchToChannelsCallback = null;
 let previouslyFocused = null;
 let fetchToken = 0;
 let openedAt = 0;
@@ -267,7 +269,10 @@ function ensureOverlay() {
         <div class="channels-modal">
             <div class="channels-header">
                 <h3>Private Messages</h3>
-                <button type="button" class="channels-close-btn" aria-label="Close private messages">✕</button>
+                <div class="channels-header-actions">
+                    <button type="button" class="channels-switch-btn" aria-label="Switch to channels" hidden># Channels</button>
+                    <button type="button" class="channels-close-btn" aria-label="Close private messages">✕</button>
+                </div>
             </div>
             <div class="channels-controls">
                 <input type="text" class="channels-filter" placeholder="Filter or type @username..." autocomplete="off">
@@ -288,12 +293,22 @@ function ensureOverlay() {
     filterInput = overlay.querySelector('.channels-filter');
     listEl = overlay.querySelector('.channels-list');
     statusEl = overlay.querySelector('.channels-status');
+    switchBtn = overlay.querySelector('.channels-switch-btn');
     confirmPanel = overlay.querySelector('.dm-confirm-panel');
     confirmTextEl = overlay.querySelector('.dm-confirm-text');
     confirmCancelBtn = overlay.querySelector('.dm-confirm-cancel-btn');
     confirmDeleteBtn = overlay.querySelector('.dm-confirm-delete-btn');
     const closeBtn = overlay.querySelector('.channels-close-btn');
 
+    switchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cb = onSwitchToChannelsCallback;
+        closeModal();
+        if (typeof cb === 'function') {
+            cb();
+        }
+    });
     closeBtn.addEventListener('click', closeModal);
     confirmCancelBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -331,12 +346,16 @@ function ensureOverlay() {
     return overlay;
 }
 
-function openModal({ currentPeer = '', onSelect = null, onClear = null } = {}) {
+function openModal({ currentPeer = '', onSelect = null, onClear = null, onSwitchToChannels = null } = {}) {
     ensureOverlay();
     previouslyFocused = document.activeElement;
     currentPeerName = (currentPeer || '').replace(/^@/, '');
     onSelectCallback = onSelect;
     onClearCallback = onClear;
+    onSwitchToChannelsCallback = onSwitchToChannels;
+    if (switchBtn) {
+        switchBtn.hidden = typeof onSwitchToChannels !== 'function';
+    }
     allDms = [];
     filteredItems = [];
     selectedIndex = 0;

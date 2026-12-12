@@ -8,14 +8,16 @@ let filterInput = null;
 let showAllCheckbox = null;
 let listEl = null;
 let statusEl = null;
+let switchBtn = null;
 
 let allChannels = [];
 let filteredItems = [];
 let selectedIndex = 0;
-let currentChannelName = 'general';
+let currentChannelName = '';
 let currentAll = false;
 let currentUsernames = false;
 let onSelectCallback = null;
+let onSwitchToDmsCallback = null;
 let previouslyFocused = null;
 let fetchToken = 0;
 let openedAt = 0;
@@ -255,7 +257,10 @@ function ensureOverlay() {
         <div class="channels-modal">
             <div class="channels-header">
                 <h3>Channels</h3>
-                <button type="button" class="channels-close-btn" aria-label="Close channels switcher">✕</button>
+                <div class="channels-header-actions">
+                    <button type="button" class="channels-switch-btn" aria-label="Switch to private messages" hidden>@ DMs</button>
+                    <button type="button" class="channels-close-btn" aria-label="Close channels switcher">✕</button>
+                </div>
             </div>
             <div class="channels-controls">
                 <input type="text" class="channels-filter" placeholder="Filter channels..." autocomplete="off">
@@ -274,8 +279,18 @@ function ensureOverlay() {
     showAllCheckbox = overlay.querySelector('#channels-show-all');
     listEl = overlay.querySelector('.channels-list');
     statusEl = overlay.querySelector('.channels-status');
+    switchBtn = overlay.querySelector('.channels-switch-btn');
     const closeBtn = overlay.querySelector('.channels-close-btn');
 
+    switchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cb = onSwitchToDmsCallback;
+        closeModal();
+        if (typeof cb === 'function') {
+            cb();
+        }
+    });
     closeBtn.addEventListener('click', closeModal);
     overlay.addEventListener('pointerdown', (e) => {
         backdropPointerDown = (e.target === overlay);
@@ -301,13 +316,17 @@ function ensureOverlay() {
     return overlay;
 }
 
-function openModal({ all = false, usernames = false, currentChannel = 'general', onSelect = null } = {}) {
+function openModal({ all = false, usernames = false, currentChannel = '', onSelect = null, onSwitchToDms = null } = {}) {
     ensureOverlay();
     previouslyFocused = document.activeElement;
     currentAll = Boolean(all);
     currentUsernames = Boolean(usernames);
-    currentChannelName = (currentChannel || 'general').replace(/^#/, '');
+    currentChannelName = (currentChannel || '').replace(/^#/, '');
     onSelectCallback = onSelect;
+    onSwitchToDmsCallback = onSwitchToDms;
+    if (switchBtn) {
+        switchBtn.hidden = typeof onSwitchToDms !== 'function';
+    }
     allChannels = [];
     filteredItems = [];
     selectedIndex = 0;

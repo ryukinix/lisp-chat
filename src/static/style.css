@@ -148,6 +148,36 @@ body {
     overflow-y: auto;
     background: #1a1a1a;
     flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+#current-room-indicator {
+    order: -1;
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #444;
+    padding: 0 0 6px 0;
+    margin: 0 0 8px 0;
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: bold;
+    color: #9cdcfe;
+    text-align: right;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#current-room-indicator:hover {
+    background: transparent;
+    text-decoration: underline;
+}
+
+#current-room-indicator[hidden] {
+    display: none;
 }
 
 #sidebar h3 {
@@ -302,6 +332,9 @@ code {
         border-bottom: 1px solid #444;
         flex-shrink: 0;
         overflow-y: hidden;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
     }
 
     #sidebar h3 {
@@ -309,12 +342,25 @@ code {
     }
 
     #user-list {
+        flex: 1;
+        min-width: 0;
         display: flex;
         flex-direction: row;
         overflow-x: auto;
         padding: 8px;
         gap: 8px;
         overscroll-behavior: contain;
+    }
+
+    #current-room-indicator {
+        order: 1;
+        border-bottom: none;
+        border-left: 1px solid #444;
+        margin: 0;
+        padding: 8px 10px;
+        font-size: 11px;
+        max-width: 45vw;
+        flex-shrink: 0;
     }
 
     .user-item {
@@ -710,6 +756,32 @@ body.lightbox-open {
     font-size: 1.05em;
 }
 
+.channels-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.channels-switch-btn {
+    background: transparent;
+    border: 1px solid #555;
+    border-radius: 4px;
+    color: #9cdcfe;
+    padding: 2px 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.85em;
+}
+
+.channels-switch-btn:hover {
+    background: #444;
+    color: #fff;
+}
+
+.channels-switch-btn[hidden] {
+    display: none;
+}
+
 .channels-close-btn {
     background: transparent;
     border: 1px solid #555;
@@ -912,6 +984,16 @@ body.light-theme .channels-modal {
     border-color: #ccc;
     color: #222;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+body.light-theme .channels-switch-btn {
+    border-color: #ccc;
+    color: #1a5276;
+}
+
+body.light-theme .channels-switch-btn:hover {
+    background: #e6e6e6;
+    color: #000;
 }
 
 body.light-theme .channels-close-btn {
@@ -1182,6 +1264,15 @@ body.light-theme .input-overlay {
 body.light-theme #sidebar h3 {
     color: #222;
     border-bottom-color: #ccc;
+}
+
+body.light-theme #current-room-indicator {
+    color: #1a5276;
+    border-color: #ccc;
+}
+
+body.light-theme #current-room-indicator:hover {
+    background: transparent;
 }
 
 body.light-theme #user-list .user-item,
