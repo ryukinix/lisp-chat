@@ -38,6 +38,9 @@ jobs:
       - name: Build AppImage
         run: make docker-appimage
 
+      - name: Test AppImage
+        run: make test-appimage
+
       - name: Release and Upload AppImage
         uses: softprops/action-gh-release@v2
         with:
