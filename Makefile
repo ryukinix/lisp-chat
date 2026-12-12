@@ -48,6 +48,9 @@ docker-appimage: docker-build-tui
 		$(DOCKER_IMG)-tui \
 		-c "make appimage APP_VERSION=$(APP_VERSION) && chown -R $(shell id -u):$(shell id -g) .appimage *.AppImage"
 
+test-appimage:
+	bash scripts/test_appimage.sh
+
 docker-build:
 	docker build --build-arg APP_VERSION=$(APP_VERSION) -t $(DOCKER_IMG) .
 
@@ -70,7 +73,7 @@ deploy: docker-publish
 dep-tree:
 	ros -s asdf-dependency-graph -e '(asdf-dependency-graph:generate "tree.png" "lisp-chat/server")'
 
-.PHONY: check docker-build docs appimage docker-check docker-appimage
+.PHONY: check docker-build docs appimage docker-check docker-appimage test-appimage
 
 check-integration:
 	ros -s lisp-chat/tests -e '(parachute:test (quote lisp-chat/tests::integration-tests))'
