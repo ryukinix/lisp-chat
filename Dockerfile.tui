@@ -1,5 +1,5 @@
 FROM fukamachi/qlot:latest
-RUN apt update && apt install libreadline8 libev4 wget file make git libncurses5-dev -y
+RUN apt update && apt install libreadline8 libssl3 wget file make git -y
 
 WORKDIR /lisp-chat
 RUN ln -s /lisp-chat /root/.roswell/local-projects/lisp-chat
@@ -14,6 +14,6 @@ RUN qlot install
 ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
 
-RUN qlot exec ros -e '(ql:quickload :lisp-chat/tui)'
+RUN qlot exec ros -e "(ql:quickload '(lisp-chat/client lisp-chat/tui))"
 
 ENTRYPOINT ["qlot", "exec", "./roswell/lisp-chat"]

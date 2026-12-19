@@ -20,3 +20,6 @@ jobs:
 
       - name: Build Lisp Chat appimage
         run: make docker-appimage
+
+      - name: Test Lisp Chat appimage
+        run: make test-appimage
